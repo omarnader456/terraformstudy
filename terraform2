@@ -1,0 +1,95 @@
+//terraform is infrastructure as  a code  tool used to manage infrastructure (more optimal than just using
+//web based ui and also allows for automation and orchestration )
+
+//follows declarative approach
+  - describe what needs to be done instead of stating it explicitly with how to do it. The system determines 
+  the best execution steps
+
+//use HCL (hashicorp configuration language), which is human-readable language used in terraform to define 
+//infrastructure resources. it uses
+  // a clear structured and reusable format.
+
+//can define iac code in code files for versioning, sharing, and reuse.
+
+advantages:
+
+//codify infrastructure:
+  - instead of clicking around in console, create a repeatable versioned workflow to provision and manage resources
+     (also can use to delete resources no longer needed, quick way to save costs and increase efficiency).
+
+//standardized workflows
+  - use a single tool to deploy and manage resources required for application workloads. Quickly scale up using 
+    modules and other features.
+
+//platform agnostic
+  - infrastructure on different platforms can be provisioned with HCL from any cloud or datacenter
+
+
+Terraform benefits
+
+//version control and auditing
+  -tracking changes with version control systems, with clear history and ability to revert, also auditing allows
+   us to monitor compliance
+
+//automationa nd efficiency
+  -automating provisioning of infrastructure resources saves time and reduces manual tasks, which reduces human 
+  error
+
+//scalability and flexibility
+  -scale infrastructure upwards and downwards quickly, achieving adaptation to changing requirements through
+   modifying code rather than manually changing resources
+
+//collaboration
+  -teams collaborate on infrastructure changes liek in application code, which increases transparency and 
+   minimizes silos in operations. multiple team members can review changes with pull requests, review 
+   eachothers' work, and maintain a shared understanding of the infrastructure. 
+
+//consistency and repeatability
+  -ensures infrastructure is consistently deployed across environments, reducing configuration drift and human errors
+   helps prevent problems where works on one machine but not the others. assures production, development, and
+   testing environments are identitcal because they were created and managed from the same terraform codebase
+
+
+platform agnostic
+- terraform speaks the language of the different infrastructure you use: 
+  -manage aws, azure, github, gcp, kuberntes, etc.
+
+  -basically write your configuration one time and let terraform manage the details for each platform.
+
+//important to understand platform before using terraform
+ - on cloud deployment, make sure to learn VPCs, EC2 instances, and IAM roles and how they work together in 
+ order to host your workloads.
+
+code resuability
+for terraform configurations, can reuse same configuration template for different web app and databases, just change
+variables.
+
+
+Example
+
+//cloud ops team owns the main production branch where they define the infrastructure they need.
+//seperate teams work on their changes in seperate branches.
+//cloud ops team iterates on their code as new requirements come upa nd changes are needed to the infrastructure,
+// orresource decommissioning because they are no longer needed. cloud ops team owns this code repository and 
+//are responsible for approving change requests. if network team needs to make changes, like adding a new 
+//subnet for an additional project. the network team must firs tcreate a new branch for the new requirement, 
+//and add new subnet requirements. the network team modifies the exiting code, adding some resource blocks, 
+//some variables, or whatever is needed to deploy new subnets. testing is done using automated solution, or 
+//test account; they can also version this branch until it is ready for production. Now network team creates 
+//merge request, pull request to main branch (existing production code base). After cloud ops team approves 
+//changes, then it will be merged to main branch
+//if kubernetes team wants to provision new cluster, then they follow same steps as network team: create a branch 
+// to store new code base changes and resource blocks, etc.. Then, they will test it and version the changes until
+//ready for production. Finally, pull request to main branch, and wait cloud ops team approval before merging.
+
+/this strategy allows multipe teams to work independently, and when they are ready, they can submit their 
+individual merge requests. Changes will be reviewed before being applied to production, and this will help
+//reduce risk of miistakes and ensure high quality code is approved in organization 
+
+speed and consistency
+//terraform uses parallelism to deploy many environments and workloads at the same time, not one by one. also 
+//allows defining standardized components to be used across your products. Infrastructire as code allows you to 
+//document you infrastructure through code, by saving it in infrastructure as code dependencies in each 
+//specific environment; this also makes it quick to tear down example: very easy to quickly set up test 
+//environment to test all changes, then tear down the test environment when all changes passed the test, 
+when the environment no longer needed.
