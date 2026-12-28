@@ -1,0 +1,185 @@
+HCL basics
+
+//hcl (hashicorp configuration language) is the language used to have a conversation with terraform about 
+//infrastructure needs.
+//hcl primary interface to interact with terraform
+
+//hcl organizes code into blocks that group related configuration items together
+can also add comments with '#' then the comment
+//blocks use curl braces
+//can also have attributes outside blocks, which allows you to set configurations within your code
+
+//any terraform configuration should be placed in a file with .tf extension. .tf files are main type of files that
+//terraform looks for
+
+//blocks defined in curl braces, and each block has type and configuration
+//data blocks are used to retrieve data about existing resources
+
+//retrieving list of aZs in current AWS region
+data "aws_availability_zones" "available" {}
+data "aws_region" "current" {}
+//doesn't require parameters, so braces are empty
+
+//resource blocks define infrastructure
+resource "aws_vpc" "vpc" {
+  cidr_block = var.vpc_cidr
+
+  tags = {
+    Name =var.vpc_name
+    Environment = "demo_environment"
+    Terraform = "true"
+}
+}
+//block had argument, we wanted a vpc and the arguments described its properties, like ip address and tags.
+//however, we did not specify how to create it. Terraform is going to take care of that for us
+
+the word resource is the type of the block and indicates we are going to create a resource that we want to 
+manage with terraform. Next, "aws_vpc" is the resource type, where this case happens to be an AWS VPC. We dont 
+make resource types ourselves, they are defined in what is called a provider. Then, "vpc" referes to the unique 
+name given to the resource type: the name allows us to refer to the resource type later The curl braces are 
+important because everything inside the braces indicates the arguments or settings for this one particular 
+resource. to refer to resource later, we reference the resource type followed by a dot, then the resource name,
+so here it would be aws_vpc.vpc. The name for the resource type needs to be unique, so the same resource type
+can't have two variables with the same name variable. use underscore for compound words, snake case 
+also make sure to indent two spaces for each nesting level. also make sure equal signs are aligned.
+also use empty lines to separate groups of arguments in a block. This visual spacing helps create logical
+groupings in the code
+
+
+Resource referencing
+//resource referencing allows us to connect resources within our configuration, which makes it easier to share
+//data between resources and build dependencies
+
+terraform can use properties from one resource as inputs for another resource
+this makes configurations more flexible
+
+//for example, instead of specifying an id for  vpc server, we can reference an id from a vpc we just created 
+
+create more dynamic configurations
+
+
+Automatic Dependency Mapping
+
+//terraform automatically determines the order of resource creation based on references
+
+when you reference one resource from another, terraform knows it needs to create the first resource before 
+creating the other
+
+
+Resource Identifiers
+
+//every terraform block is identified by a type and a name, amking it easy to reference in other parts of the 
+//configuration
+
+lets say you build a network with subnets and then it is referenced by afirewall resource and a virtual machine 
+resource, then terraform knows it must have the network and subnet resource created before the building the VM. 
+Basically ,terraform will first build the subnet, then build the vm and attach it to the subnet.
+//basically resource referencing creates a web of relationships throughout your code
+
+//also dependencies dont need to be on a resource that terraform is building, could be for data that terraform 
+//needs to gather. You could make terraform go grab data such as the region or account we are deploying in, or 
+//any existing resource, like a cluster or network
+
+//an example could be for terraform to lookup uinformation about an account that we need to interact with, maybe a
+//dns forward lookup zone, then we can use that information to create and manage resources. 
+
+//we can have a data block lookup a dns forward zone, then have a dns record that is placed in that  DNS 
+//forward lookup zone
+//we need to know what dns lookup zone to use in order to create the record (what domain we want to add record to)
+  
+//we can use resource reference in order to grab information from the data block and then in the resource block
+//use that information from the data block in order to determine what domain to add the dns record for.
+
+//to align terraform equal sign go to directory containing .tf files and write in terminal
+terraform fmt
+
+//always use .tf for terraform files, and .tfvars for variable definitions. 
+
+//formatting is important for readability and maintainability. Follow style-guides or use built-in tools to
+//format files
+
+//organization: organizing functionality inside files (variables in variable files, and outputs in output files)
+
+//commenting and documentation: comments and README.md files provide context and instructions, making it easier
+// for others to understand and use the code
+
+//avoid hard coding values: varaibles should be used for values that can change; this makes configurations flexable
+//and reusable
+
+//linters and extensiosns: linters give immediate feedback on code issues. extensions offer additional features
+// like autocompletion and integrated commands
+
+//terraform fmt automatically formats terraform code to ensure consistency and readability, amking collaboration
+//easier across teams.
+
+//terraform core
+
+ - a cli tool used to provision and manage infrastructure resources as defined in terraform configuration files
+
+//providers
+
+ - an extension to the functionality of terraform for specific platforms, like public cloud providers, saas 
+ offerings, etc.
+
+//resources
+
+ - infrastucture components or services managed by terraform (virtual machines, networks, DNS records, etc.)
+
+//state
+ - is how terraform maps desired configuration with real-world resources on the target platform
+
+//Modules
+
+ - reusable and sharable blocks of code that can reused over and over
+
+//terraform editions
+three editions:
+
+terraform community - command-line based
+
+HCP terraform - SaaS platform has addtiional features like remote state management, private registry for 
+sharing modules and  policy as code capabilities
+
+Terraform Enterprise - self-hosted and managed
+includes features like role-based access control, audit logging, and even private networking. Gives everything
+in HCP terraform, but in your own environment 
+
+//configuration management tools like puppet, ansible and chef are used alongside terraform, where
+terraform is usually used to configure infrastructure, and the config management tools handle app deployments and
+configurations. Configuration managment tools are used for:
+-installing packages
+-managing files
+-managing configuration systems
+-automating routine tasks
+-orchestrating multi-step tasks
+
+//other infrastructure as code tools are either cloud specific or not as popular ass terraform
+examples: aws cloudformation, azure bicep, and pulumi
+
+they are also used for:
+infrastructure provisioning and management
+have declarative language 
+have immutable infrastructure
+and modular design
+
+
+Declarative approach
+
+/basically describes what we want without explicitly stating how to get their
+
+declarative approach example
+i want EC2 instance with x properties
+
+imperative example
+build vm
+configure vm
+attach to network
+
+//declarative more maintainable and less error prone because you focus on outcome rather than the steps to egt there
+
+//so terraform lets you declare what you want in configuration files, and terraform deploys them without 
+//worrying about individual steps needed to accomplish them
+
+
+
+
