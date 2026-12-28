@@ -1,0 +1,251 @@
+
+
+terraform.tf file contains a configuration block that specifies:
+- which providers terraform needs
+- where terraform should download these providers from
+- which provider versions are acceptable
+- the version of terraform cli that is acceptable
+
+terraform {
+  required_providers {
+    docker = {
+      source  = "kreuzwerker/docker"
+      version = "~> 4.2.0"
+    }
+  }
+  required_version = "~> 1.7"
+}
+
+terraform {
+...
+}
+
+//this is the top level terraform block. It configures terraform's own behavior and requirement
+//doesnt create any infrastructure resources
+
+required_providers {}
+
+required_providers {
+  docker = {
+    source  = "kreuzwerker/docker"
+    version = "~> 4.2.0"
+  }
+}
+
+//tells terraform which providers the configuration requires
+
+// a provider is a plugin that allows terraform to interact with an external API or service
+
+//here docker is the local provider name
+
+//terraform uses uses this name to associate resources with the provider
+
+resource "docker_image" "nginx" {
+  name = "nginx:latest"
+}
+
+//terraform associates docker_image resource with Docker provider
+
+source = "kreuzwerker/docker"
+
+//identifies where terraform should obtain the provider
+
+//complete source address is registry.terraform.io/kreuzwerker/docker
+
+registry.terraform.io: The Terraform Registry hostname (implied when omitted).
+kreuzwerker: The provider namespace.
+docker: The provider type.
+
+//when executing  terraform init , terraform searches for and installs an appropriate version of this provider
+
+version = "~> 4.2.0"
+
+//specifies acceptable version of docker provider
+
+~> is called pessimistic constraint operator
+
+//terraform accepts >= 4.2.0 and < 4.3.0
+
+// version = "~> 4.2" would accept between 4.2.0 and less than 5.0.0
+
+required_version = "~> 1.7"
+
+//specifies acceptable version of terraform cli itself, not the docker provider
+
+//important point
+
+required_providers {
+  docker = {
+    source = "kreuzwerker/docker"
+    version = "~> 4.2.0"
+  }
+}
+
+//the block tells terraform i need the docker provider, and these are the acceptable versions
+
+provider "docker" {
+  host = "unix:///var/run/docker.sock"
+}
+
+//this configures docker provider
+//where host = "unix..." specifies the unix socket used to communicate with the docker daemon
+
+so required_providers identifies provider dependency, while provider "docker" configures how that provider
+connects to Docker
+
+//sometimes provider blocks are not needed because some providers can use default settings or environment variables
+
+//terraform init performs these operations
+
+-check whether the installed terraform cli satisfies required_version
+-identifies required Docker provider
+-determines acceptable provider version, taking dependency lock file into account
+-downloads the provider if necessary
+-initialize the working directory
+
+//terraform also uses .terraform.lock.hcl file to record selected provider versions and checksums
+//helps ensure consistent provider selections across subsequent initializations
+
+//display required providers with
+terraform providers
+
+//validate configuration with
+terraform validate
+
+//checks validity configuration, it does not guarantee that docker is running or that infrastructure operations 
+//will succeed
+
+provider "docker" {}
+
+resource "docker_image" "nginx" {
+  name         = "docker.mirror.hashicorp.services/nginx:latest"
+  keep_locally = false
+}
+
+resource "docker_container" "nginx" {
+  image = docker_image.nginx.image_id
+  name  = "tutorial"
+  ports {
+    internal = 80
+    external = 8000
+  }
+}
+
+//terraform uses the docker provider to
+-obtain nginx docker image
+-create docker container from that image
+-name the container tutorial
+-map port 8000 on your host to port 80 inside the container
+
+provider "docker" {} //provider configuration  block
+
+//docker identifies the provider that terraform should configure
+//no arguments were provided because it uses default configuration, including default docker daemon connection
+//typically on pop_os, this means connecting through unix:///var/run/docker.sock
+Important: An empty provider block doesn't mean Terraform isn't using the provider. It means you're relying on 
+its default configuration.
+
+resource "docker_image" "nginx" {
+  name =docker.mirror.hashicorp.services/nginx:katest"
+  keep_locally = false
+}
+
+//is a resource block, which basically represents a infrastructure object terraform manages
+
+resource is a terraform managed resource 
+"docker_image" resource type provided by docker provider
+"nginx" local name assigned to the resource
+
+//complete terraform resource address is docker_image.nginx
+
+//this address allows other parts of the configuration to reference the resource
+
+//ngix is a local terraform identifier, not necessarily the actual docker image name
+
+name= "docker.mirror.hashicorp.services/nginx:latest"
+
+//specifies the Docker image to obtain
+
+docekr,mirror.hashicorp.serivces is the container registry hostname
+nginx is the repo
+latest is the tag
+
+keep_locally = false
+
+//controls whether terraform should retain docker image locally when terraform-managed image resource is destroyed
+
+false: terraform attempts to remove the locally managed image when destroying the resource
+true: terraform keeps the image locally when destroying the resource
+
+terraform destroy with keep_locally = false causes terraform to attempt to remove the managed image as part of
+destroying the infrastructure. also, docker may prevent image removal if other container depends on it.
+
+resource "docker_container" "nginx" {
+  image = docker_image.nginx.image_id
+  name = "tutorial"
+
+  ports {
+    internal = 80
+    external = 8000
+  }
+}
+
+
+//even though two different resource types are named nginx, their resource addresses are different because of
+//the different resource types they belong to, so they can have the same local name 
+
+ image = docker_image.nginx.image_id
+
+docker_image is the resource type
+nginx is a local resource name
+image_id attribute containing the image ID
+
+references an attribute of the Docker image resource declared earlier.
+
+In other words, you're telling Terraform:
+
+"Create this container using the image managed by my docker_image.nginx resource."
+
+
+image = tutorial specifies the container's name
+
+docker ps 
+//lists containers 
+
+ports {
+ internal = 80
+ external =8000
+}
+
+maps inetrnal docker port 80 of container to port 8000 on docker host
+
+//runn with
+terraform apply
+
+//list managed resources with
+terraform state list
+
+should see
+docker_container.nginx
+docker_image.nginx
+
+//inspect container resource
+
+terraform state show docker_container.nginx
+
+//same for image
+terraform state show docker_image.nginx
+
+//list running containers with
+docker ps
+
+//list docker images with
+docker images
+
+inspect container with
+
+docker inspect tutorial
+
+test nginx with
+curl http://localhost:8000
+
