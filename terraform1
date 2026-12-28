@@ -1,0 +1,159 @@
+//installing terraform on mac and linux
+
+//check if it is already on machine
+terraform version
+
+//on mac use brew to install latest version of terraform
+brew tap hashicorp/tap
+brew install hashicorp/tap/terraform
+
+//on linux (ubuntu / debian)
+
+//first download and install hashicorp's GPG public, which allows apt to verify packages from hashicorp's repository
+//then add hashicorp's official apt repository, so system knows where to find terraform
+//use apt's package index and install terraform
+
+//downlaoding hashicorp's gpg key
+//html space entities converted to regular spaces
+wget -O - https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor -o 
+/usr/share/keyrings/hashicorp-archive-keyring.gpg
+
+//wget downlaods content from a URL
+//-O specifies where the download content should be writtien
+//second dash '-" means write download to standard output (stdout) instead of saving it to a file
+//https://apt.releases.hashicorp.com/gpg: the url containing hashicorp's public GPG key.
+
+//then output piped to standard input of the next command to the right of pipe
+
+//downloaded file passed to gpg
+/sudo gpg uses gnu privacy guard, a tool for working with cryptographic keys and signatures (sudo gives elevated 
+level prviliege)
+//--dearmor converts ascii-rmored GPG data into binary format
+//-o specifies output file
+
+//this is necessary because apt uses repository signing keys to verify that repository metadata has been signed
+//by a trusted key.
+//later reference of key by signed-by option in second command
+
+//adding hashicorp's apt repository
+//echo "deb .." prints comamnd to standard output
+
+//the deb word in the echo command informs apt that the repository provides binary debian packages
+//dpkg --print-architecture prints debian architecture identifier used by system
+// for my pop_os x86 64 bit environment, it is amd64 $() surrounding the dpkg --print-architecture does 
+//command substitution: executes command inaide the parentheses and replaces the entire expression with its 
+//standard output
+//arch=$(dpkg --print-architecture) sets arch to amd64 in my example
+//basically tells apt which architecture to use for the repository
+
+//signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg
+//tells apt which gpg keyring should be used to verify the repository's signatures
+// then repository url provided
+//hashicorp's apt repository
+//where apt retrieves repository metadata and terraform packages
+
+//$(grep ... || lsb_release -cs)
+//ubuntu release codename
+// grep -o -P searches text for matching patterns; the -O prints only the matching part of a line
+//-P uses pearl-compatible regular expressions
+//(?<=UBUNTU_CODENAME=) positive lookbehind that requires the preceding text to be UBUNTU_CODENAME=
+// .* matches zero or more characters
+//etc/os-release file containing information about linux distribution
+//command : grep -oP '(?<=UBUNTU_CODENAME=).*' /etc/os-release
+
+//then logical OR operator '||' basically causes comamnd on the right to run if one on the left fails
+//grep ... || lsb_release -cs attempts to get the ubuntu codename from the grep command; if that fails, then
+//lsb_release -cs command runs; this command displays release codename
+
+//the final word main specifies repository's component 'main'.
+
+//sudo tee /etc/apt/sources.list.d/hashicorp.list: the tee command reads standard input and writes it to both 
+//standard output and specified file. So here the repository's configuration is written to 
+///etc/apt/sources.list.d/hashicorp.list
+//the reason tee used intead of redirection operator >, because redirection performed by current shell and not sudo
+//with sudo tee, file-writing operation runs with elevated privileges.
+
+
+//arch=amd64 and codename=noble, file would contain
+deb [arch=amd64 signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] 
+https://apt.releases.hashicorp.com noble main
+
+//now this tells apt
+Use HashiCorp's repository.
+Look for packages compatible with amd64.
+Use the noble distribution.
+Use the main component.
+Verify repository signatures using the specified GPG keyring.
+
+//final command
+sudo apt update && sudo apt install terraform
+
+//update command updates apt local package index
+//because new repo added in previouse command, apt will need to retrieves its package metadata.
+//apt update does not upgrade installed apps, it refreshes available package info.
+
+//then && is logical and operato; it runs command on the right if one on the left succeeded (exit code of left 
+//is 0 for success).
+//sudo apt install on left installs terrafrom package
+//apt resolves package using configured repositories and package indexes.
+
+//verify install with 
+terraform verison
+
+//also 
+which terraform
+//which displays executable location, assuming it can be found through the path
+
+//probably in /usr/bin/terraform
+
+//on windows use winget to isntall terraform
+winget install -e --id Hashicorp.Terraform --version 1.12.2
+//-e for exact match 
+
+//if you want to unisntall
+winget unisntall -e --id Hashicorp.Terraform
+
+//also on windoes, can uses choco package manager
+choco install terraform -y --version=1.12.2
+
+//download vscode and check with
+code --version
+which code
+command -v code
+
+
+//now make free tier aws account need like 1$ in card for free tier verification
+
+go to iam create user
+terraform (user name)
+also attach policies directly
+attach amazonvpcfullaccess (policy attached)
+next make access key for aws cli
+//click on new terraform user and go to security credentials
+//click on access keys
+//make sure to select command line interface CLi from use case
+//then just give any tag like user cred for terraform
+//set terminal avriables with
+export AWS_ACCESS_KEY_ID=<access key id>
+export AWS_SECRET_ACCESS_KEY=<secret for access key>
+export AWS_DEFAULT_REGION=<region>
+//for windows to set env variables
+$Env:AWS_ACCESS_KEY_ID="<acees key id>"
+//do same for rest of env vars
+
+//for azure install azure cli and login with
+az login
+//make sure to enter number representing subscription id you want
+
+//set env variables with $Env:var="soemthing" on windows or export var=<something> on mac/linux
+
+//for github credentials, go to account, then settings, then developer settings
+//then go to personnel access tokens, then fine-grained tokens
+//fine grained token allows us to use fine-grain permissions on the token vs classic access token that gives full 
+//permissions to everything on the account.  
+
+
+ 
+
+
+
