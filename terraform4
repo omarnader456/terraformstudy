@@ -1,0 +1,384 @@
+
+
+Terraform Workflows
+
+
+//workflows have three main stages
+
+
+ - write: create or modify Terraform configuration files (not reading step by step instructions, rather you 
+ declare the end state).
+
+ - plane: review your changes before applying them (aka dry run). terraform compares your config to what
+   actually exists, and shows you what will actually change
+
+ - Apply: implements changes according to your configuration. This stage respects dependencies throught your code
+
+ //there is extra step where we initialize: terraform needs to download plugins, like if your are going to be using
+  // terraform to manage aws infrastrucutre, then terraform needs to be able to download the aws plugins
+
+//run terraform init in your project directory; it will read your code and determine what you need and 
+//download plugins and modules
+
+//basically init is after write but before plan
+
+Write stage
+
+// the write stage develops configuration files that define desired state - the end result you want for your 
+// infrastructure
+
+// terraform configurations are iterative, meaning you can build and refine configurations incrementally
+
+ // Defined Desired State
+    
+    - describes infrastructure components (like vms and networks) and their properties. Terraform ensures the 
+      actual infrastrucutre , 'real-world' infrastructure, matches this defined state You only write this once 
+      and terraform handles all dependencies and api calls, and the order of operations needed to deploy 
+      resources
+
+
+terraform init - command used to setupworking directory. It ensures the environment can run other terraform 
+commands. DOwnloads required providers, like AWS, AZURE, or GCP, and modules usedterraform configuration
+It also configures the backend for storing terraform state and creates a lock file
+Use the command at the start of a new project or any time you add, remove, or upgrade providers/modules, or change
+backend settings in your configuration
+
+
+
+Terraform Lock File
+
+//whenever terraform init ir un, terraform will create or update a file called .terraform.lock.hcl in the working
+//directory
+
+ -purpose: lcoks dependency versions for consistency accross your environment
+
+ -file name and location: the name is .terraform.lcok.hcl and it is stored in the working directory
+
+ - best practices: commit lock file and other files to version control. this allows your team to review dependency
+   changes together. 
+
+//lock file is automatically managed by terraform, so no need to edit it by hand
+
+//after running terraform init, a directory will be created inside working dir called '.terraform'.
+//this directory stores all providers and modules locally. job done is downloaded and cached in the 
+//.terraform directory. This special directory contains two important subdirectories: providers, and modules. 
+//terraform stores in providers subdir the actuall binaries used to talk and deal with those specific provider
+//cloud apis, like GCP and AWS. The modules dir contains downloaded versions of any modules you are referencing
+//within your configuration. 
+
+//do not add .terraform directory to git, make sure it is in .gitignore file; dont commit or push it to github
+//we do this because it is easily recreatable and because this directory could get very large and have platform-
+specific files; so this direcotry's binaries on a mac os system could very well be different from the binaries 
+that would be generated if the same terraform project was run on linux. 
+
+
+//you can also delete the .terraform direcotry, running terraform init will recreate this direcotry. This can 
+//be useful if you are troubleshooting or cleaning up old dependencies
+
+//inside the providers direcotry, you can see subdirectories named after the specific provider you are using, like
+an aws directory and a random directory for both aws and random providers.
+
+//the same applies for the modules directory, an example is having two subdirectories inside the modules directory,
+// a  networks eks directory with those names.
+
+//also the local versions of the providers and modules keep the respective dependency version downloaded, like
+eks 1.8, etc. 
+
+//runinng terraform init -upgrade allows us to get latest version of the module or provider
+
+
+Terraform plan 
+
+/a command that generates execution plan showing the changes that terraform will make to the real-world resources in
+/order to match the desired state configuration
+
+/ provides us with output of the changes that will happen if you apply the changes. Shows you the resources to be 
+/ created, updated, or destroyed. created marked with +, updates with ~, and destroyed with -.
+
+//basically the terraform plan is a dry-run, which just simulates what the changes would cause without 
+//actually causing them. This avoids unintended changes because we are able to see what terraform will do 
+//without actually doing it.
+
+//this is crucial because reviewing changes in production environments is important to prevent downtime out 
+errors.
+
+//when running terraform plan, terraform will first refresh the state of your resources; checks what actually 
+//exists in the real-world; it can do this by referencing cloud provider's apis. It coud as an example, 
+//refresh its state for vault secrest and random pet resources. Also, plan if the first stage during the 
+//workflow that terraform actually reaches out to your cloud provider api. Neither terraform init, or 
+//terraform validate will do this (terraform validate checks configuration validity, but does not guarantee that
+infrastructure operations will succeed).
+
+//also aside from create, update, and destroyed, replaced is when terraform destroys a resource then recreates it,
+//and it is marked with -/+
+
+//terraform plan also allows us to identify which resources will be replaced, so if we dont want a replcament 
+//that will delete and recreate the resource, we dont nned that to happen becaquse we still did not apply the 
+//change
+
+
+//also at the end of the terraform plan output, there is an overall plan, which is a summary of the overall changes:
+ - it says that x will be added, ,y will be changed, z destroyed.
+
+
+//also if you edit a configuration and remove a resource from the config, terraform understands that the 
+//desired state no longer needs that resouce and then it will delete that resource from the real-world 
+//infrastructure. Also you will see attributes being set to null, which essentially is just clean up.
+
+//in-place changes are marked in yellow  tilde (~).
+//also secrets are marked with 'sensitive value'; terraform is smart enough not to display secrets in  the terminal
+
+//when you update a resource in place, then the provider used also supports inplace changes without needing 
+//downtime for change. So an update to GCp resource in place, means that GCP supports updating this resource inplace
+//without needing downtime first.
+
+//howver, lets say that you want to change the ip address of a vpc for like aws; aws will not allow changing 
+//the ip address; you actually need to delete the old vpc and create a new one. Terraform understands this and will
+//actually destroy the resource and recreate a new one with the desired ip address. 
+
+//you can save a plan with -out, otherwise terraform will not be able to guarantee that it will take these exact 
+//actions if you run terraform apply.
+
+Saving a Plan
+
+//guaranteeing execution for review and approval workflows
+
+The benfit is that you dont get suprises, ecause the exact actions will be executed.
+
+enables review and approval workflows, where you save a plan, have it reviewed, then later apply it with confidence
+
+//save a plan by using 
+terraform plan -out=<myplan>.tfplan 
+//choose any filename 
+//also .tfplan is a convention but not a strict requirement.
+
+//to apply saved plan
+
+terraform apply <plan name>.tfplan
+
+//-out flag tells terraform not just show plan but save it to a file
+
+//when applying planning phase, terraform skips entire planning phase and goes directly into making the changes happen
+//for you. 
+
+
+
+//exmaple
+
+//our main.tf file contains resource blocks: web-1, web-2, app-1, and db-1
+//and our cloud provider has  web-1, web-2, app-1, and db-1
+
+//if we want to edit main.tf and attach a volume to web-1 and another volume to web-2, then we can
+//validate this by running terraform validate, and of course format with terraform fmt
+
+//now after the change we run terraform plan, terraform compares config to what it is managing in cloud 
+//provider; we could also have other things managed in cloud provider but terraform is not the one managing them
+
+//if you remove app-1 from main.tf, then plan will tell you that it will be destoryed from cloud provider;
+//but it is a dry-run so nothing actually happens, just simulation
+
+
+
+Resource Graph
+
+// what hapens when running terraform plan
+
+//terraform automatically builds a dependency graph from your configuration to determine order in which to 
+//create, update , or destroy resources.
+
+
+//order of resources in .tf files doesn't matter
+// resource graphs dictate how terraform achieves parallel execution
+//serves as the foundation for understanding resource dependencies
+
+//the graph gets built from resource references; so reference of one resource to  another's attributes will 
+//automatically cause terraform to create a dependency.
+
+//a resource reference could be like creating a subnet and then referencing the vpc where that subnet is
+
+//order of file is not important, because mappings dont follow top-bottom file reading
+
+//graph is based upon resource references
+
+//this graph startegy also is what allows for terraform to achieve parrallel execution, where terraform can 
+// create two resources that don't depend on eachother at the same time
+
+//you need to undertsand the graph in order to know when to use explicit dependencies, with the depends_on attribute
+
+Types of Dependencies
+
+ - implicit dependencies (automatic): a reference to another resource that terraform slready knows about
+
+ - explicit dependencies (manual): it is used to declare a dependency that terraform is unable to automatically
+   detect from a resource reference alone. Uses depend_on for create and explicit dependency.
+
+//lets say we havw a virtual network resource, and 3 subnets, and a single vm per subnet. Referencing the 
+//subnet in the vm will inform terraformt hat the subnet needs to be created before the vm. And referencing 
+//the virtual network in the subnet also achieves a similar result. now if one vm is an app and another one is 
+//a database, then a resource reference from the app to the database, terraform doesn't know that the app 
+//needs to be created after the database, so what we can do is use a depends_on argument inside the web_server 
+//configuration, in order to inform terraform that the web server depends on the database, so it would be able to
+//understand that db is created first. This confusion happens because the dependency chain is a inheritance
+//hierarchy, with different branches having references to corresponding resources in neighboring branches.
+
+
+Paralell Resource Operations
+
+ - terraform processes the graph with parallel execution: nodes processed as soon as their dependencies are
+    satisfied. Non-dependent resources are created/modified simultaneously.
+
+ - default configuration: terraform default behavior is to manage 10 operations in parallel at a time; this can be
+   modified using the -parallelism flag (terraform apply -parallelsim=5)
+
+ - when to change paralellism: if api rate limiting issues arise, or for debugging/troubleshooting purposes. 
+   most people dont need to change this setting
+
+
+terraform apply
+
+//tells terraform to provision real infrastructure
+
+//takes configuration and creates the resources as defined in your configuration. This stage is when terraform 
+//actually makes changes to your infrastructure
+
+
+refreshes stae
+
+//terraform appply runs a plan before it executes changes to compare current existing infrastrucutre to te desired
+//state. Terraform automatically prompts you to proceed with proposed changes
+
+//use apply when you want to make changes to your actual infrastructure, like if you want to add, modify, or 
+//detroy some real-world resource
+
+
+Understanding Apply operations
+
+ - state locking: terraform will lock the state file during apply to prevent concurrent modifications
+
+ - state updates: state file is updated after each resource is successfully created/modiifed/destroyed
+   //this is important because if apply fails midway, then the state file will properly reflect the new changes
+   //made to the real-worl infrastructure
+
+ - no automatic rollback: resource failure during apply, will not make terraform rollback to previous 
+ successful changes. The chnage will remain in place.
+
+ - respect dependencies: commit to version control and managed automatically by terraform
+
+standard terraform apply
+
+saved olan apply terraform apply <plan file>.tfplan
+
+auto approve plan (skip prompt for yes) terraform apply -auto-approve
+
+//automation pipelines will usually have auto-approve flag and input equals false used together.
+  // -input=false flag disables all interactive prompts
+    //useful because it prevents automation from hanging if it meets an interactive prompt
+
+
+//best practise for terraform apply
+
+ - always review the plan
+ - ensure you are in the right directory
+ - test in non-production
+
+ /during apply phase
+   - read plan carefully
+   - watch for unexpected changes
+   - be patient with large applies
+
+  //big stuff like RDs databases, internet gateways, or complex network setups may take several minutes to 
+  //provision
+
+  /most of the time it is not terraform, it is the backend platform, terraform is just waiting for it to finish
+
+ /after you apply
+  
+   - verify changes
+   - commit your configuration 
+   - docuemtn significant changes
+
+Example
+
+we have a terraform config and an empty state file and an emtpy cloud provider
+
+when we apply, terraform creates resources in cloud provider and records those resources in state file
+
+so web entry in terraform config file would correspond to entry in init file for web server, and that would correspond
+to a web server resource in the cloud provider
+
+Also, the state file will have the actual ids created by the cloud provider for the resources we configured 
+and managed in the terraform configuration file
+
+terraform destroy
+
+//terraform destroy terminates resources managed by terraform in the current workspace or working directory
+
+  -using destroy command: explicitly destroy infrastructure being managed by terraform. the operation doesn''t 
+  prompt the user for confirmation before proceeding. it does show destruction plan first
+
+ - removing individual resources from configuration: relete resource blocks from your .tf files and then run
+   terraform apply. Terraform detects removed resources and destroys the real-world resource.
+
+ - state file updates: destroyed resources are removed from state file as well because it is no longer being managed
+
+//destroy operations are irreversable unless you have some backup or snapshot; this will be through cloud
+//provider, not terraform.
+
+//make sure destruction plan is reviewed carefully before being applied; don't accidently remove a resource
+//from a config file and do other things and press apply, because that will destroy the resource you erased from
+//the config file.
+
+//running terraform destroy without any flags will destroy everything currenlty being managed by terraform
+//also destruction respects dependencies, but happens in reverse order, last dependency goes out first
+
+//so in the vm subnet example, destroy vms, then subnets, and finally virtual network
+
+//this avoids backend errors, where deleting a subnet before a vm would trigger an error in the backend because
+//the vm depends on the subnet
+
+//you cand estroy a single resource, if needed using
+terrafrom destroy -target=<resource_name>
+
+//be careful becuase if you destroy a resource with target flag but forget to remove it from the config file, then 
+//the next apply command will recreate that resource again
+
+
+//so if you have config terraform file, state file, and cloud provider, then destroy will call the apis for 
+//that cloud provider to destroy the resources we specify with the destroy command, also state file entries 
+//will be removed when we do terraform destroy. also destroy affects resources managed by terraform on the 
+//cloud provider; if the cloud provider has other resources but terraform is not managing them, then they are 
+//ignored; terraform can't destroy something it knows nothing about
+
+
+
+terraform validate
+
+//this command checks your terraform configuration files for syntax errors and ensures they are structurally valid.
+//however, it doesn't check whether the configuration will successfullu deploy but ensures your code is properly
+//written and references resources and variables correctly.
+
+//this is important step to catch errors early before running plan or apply.
+
+//it is 100% offline check of the code; it does not communicate with cloud providers through apis.
+//because of this, validate will not catch every error
+//only checks syntax and structure
+//plan is what is able to catch provider level errors
+//you have to run terraform init before trying terraform validate
+
+//you need to do this because terraform needs the providers schemas to be able to validate resource configurations
+
+//initialize causes terraform to download providers, and these providers include information about what 
+//attributes are required for each resource type, what data types thy should eb, etc. validate uses all that
+//information to validate your code. so order is intialize working directory first, then move into validate.
+
+
+
+
+
+
+
+
+
+
+
+
