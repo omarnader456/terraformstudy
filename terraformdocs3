@@ -1,0 +1,336 @@
+IaC and infrastrucutre lifecycle
+
+
+//iac can be applied throughout the lifecycle, both on initial build, as well as throughout the life of the 
+//infrastructure. Commonly referred to as Day0 and Day 1 activities. Day 0 provisions and configures initial 
+//infrastructure
+
+
+Day 1 referes to OS and application configurations you apply after you've built your infrastructure
+
+//Iac standardizes workflows across different providers like Azure and GCP
+
+//example terraform provissioninig of Amazon vp
+
+resource "aws_vpc" "default" {
+  cidr_block = "10.0.0.0/16"
+}
+
+
+//teraform includes libraries of providers and modules that make it easy to provision and apply configurations. 
+
+//with Day 0 configurations, it is common to apply initial configurations like this one to start a web server:
+
+provisioner "remote-exec" {
+  inline = [
+    "sudo apt-get -y update",
+    "sudo apt-get -y install nginx",
+    " sudo service nginx start"
+    ]
+}
+
+
+If it is necessary to apply Day 1 through Day N configurations, the code might leverage a tool like Chef, 
+Ansible, Docker, etc.
+
+
+provider "chef" {
+  server_url = "https://api.chef.io/organization/example"
+  run_list = [ "recipe[example]" ]
+}
+
+
+provisioner "remote-exec" {
+
+//this allows terraform to perform extra operations associated with infrastructure resources
+
+two important provisioner types:
+local-exec this type executes commands on the machine running terraform
+remote-exec   executes commands on a remote machine managed by terraform
+
+//example could be using terraform to create an EC2 instance, then using remote-exec to connect to ssh and 
+//execute commands
+
+
+//inline =[
+...
+]
+
+//inline argument contains a list of shell commands that terraform will execute on the remote machine. 
+//commands will be executed in the order specified
+
+sudo apt-get -y update
+
+// using admin privileges to update local package index using information from configured software repositories
+
+sudo apt-get -y install nginx //isntructs package manager to installl the nginx package
+
+sudo service nginx start // service is a utility for managing system services, nginx is the service being managed,
+//and start starts this service
+
+//modern ubuntu systems use systemctl start <service name>
+
+Provider Plugins
+
+    Initialization of any included libraries used to make API calls
+    Authentication with the Infrastructure Provider
+    Define managed resources and data sources that map to specific services
+    Define functions that enable or simplify computational logic for practitioner configurations
+
+
+Provisioner Plugins
+
+executing commands or scripts on the designated resource after creation, or on destruction
+
+Discovery
+
+When terraform init is run, terraform reads configuration files in working dir to determine which plugins are 
+necessary, searches for installed plugins in several locations, sometimes downloads additional plugins, 
+decides which plugin versions to use, and writes a lock file to ensure Terraform will use the same plugin versions
+in this direcotry untill terraform init runs again. 
+
+Plugin Locations
+
+//cli configurtation file configures per-user settings for cli behavior, and this applied across all terraform 
+//working directories. Custom configs are defined in either .terraformrc or terraform.rc depending on the host 
+//operating system
+
+
+on windows, the file must be named terraform.rc and placed in relevant user's %APPDATA% directory. Physical 
+locations of this dir depends on windows version and system configuration: use $env:APPDATA in powershell to 
+find its location
+
+other systems use a file name .terraformrc, and is placed in home dir of relevant user
+
+//careful cuz windows explorer can hide .txt extension for a file, and if teraform.rc has .txt extension, then 
+//terraform will not recognize it; dir command in powershell confirms filename
+
+//specify location of terraform cli confiduration file using TF_CLI_CONFIG_FILE env variable. Any file should 
+//follow name pattern *.tfrc
+
+//exmaple for .terraformrc file format same HCL language but different blocks
+
+plugin_cache_dir   = "$HOME/.terraform.d/plugin-cache"
+disable_checkpoint = true
+
+
+Available Settings
+
+The following settings can be set in the CLI configuration file:
+
+    credentials - configures credentials for use with HCP Terraform or Terraform Enterprise. See Credentials 
+    below for more information.
+
+    credentials_helper - configures an external helper program for the storage and retrieval of credentials 
+    for HCP Terraform or Terraform Enterprise. See Credentials Helpers below for more information.
+
+    disable_checkpoint — when set to true, disables upgrade and security bulletin checks that require reaching 
+    out to HashiCorp-provided network services.
+
+    disable_checkpoint_signature — when set to true, allows the upgrade and security bulletin checks described 
+    above but disables the use of an anonymous id used to de-duplicate warning messages.
+
+    plugin_cache_dir — enables plugin caching and specifies, as a string, the location of the plugin cache 
+    directory.
+
+    provider_installation - customizes the installation methods used by terraform init when installing 
+    provider plugins. See Provider Installation below for more information.
+
+
+After locating any installed plugins, terraform init compares them to the configuration's version constraints 
+and chooses a version for each plugin as follows:
+
+    If any acceptable versions are installed, Terraform uses the newest installed version that meets the 
+    constraint (even if the Terraform Registry has a newer acceptable version). If no acceptable versions are 
+    installed and the plugin is one of the providers distributed by HashiCorp, Terraform downloads the newest 
+    acceptable version from the Terraform Registry and saves it in a subdirectory under .terraform/providers/. 
+    If no acceptable versions are installed and the plugin is not distributed in the Terraform Registry, 
+    initialization fails and the user must manually install an appropriate version.
+
+
+Upgrading Plugins
+
+When terraform init is run with the -upgrade option, it re-checks the Terraform Registry for newer acceptable 
+provider versions and downloads them if available.
+
+This behavior only applies to providers whose only acceptable versions are in the correct subdirectories under 
+.terraform/providers/ (the automatic downloads directory); if any acceptable version of a given provider is 
+installed elsewhere, terraform init -upgrade will not download a newer version of it.
+
+
+Credentials
+
+hcp terraform provides a number of remote network services for use with terraform; terraform entreprise lets you
+host those services insode your own infrastructure. These systems offer both remote operations and a private module
+registry
+
+interacting with terraform-specific network services, terraform expects to find API tokens in CLI configuration
+files in credentials blocks:
+
+credentials "app.terraform.io" {
+  token = "<token>"
+}
+
+//when running terraform cli interactively on a computer witha web browser, you can use terraform login to get 
+//credentials and automatically save them in the cli configuration. Else, just manually write the credentials block
+
+You can have multiple credential blocks if you regularly use services from multiple hosts.
+
+Each credentials block contains a token argument giving the API token to use for that host.
+
+you can store cli api tokens in env variables. Env names should have prefix TF_TOKEN added to domain name, and 
+periods should be encoded with a underscoreTF_TOKEN_app_terraform_io will be used as a bearer authorization 
+token when the CLI makes service requests to the hostname app.terraform.io
+
+
+Credentials Helpers
+
+configure a credentials_helper to instruct terraform to use a different credentials storage mechanism
+
+credentials_helper "example" {
+  args = []
+}
+
+credentials_helper configuration block can appear at most once in the cli configuration. 
+the label "example" is the anme of the credentials helper to use. args argument is optional and allows
+additional arguments to the helper program, for example if it needs to be configured with the address of
+a remote host to access for credentials
+
+credential helper is only consulted for hosts that dont have an explicitly configured credentials block. 
+
+Credentials found in an environment variable for a particular service host as described above will be 
+preferred over those in CLI config as set by terraform login. Otherwise, any configured credentials helper 
+will be consulted
+
+Provider Installation
+
+default way to install provider plugins is from a provider registry. origin registry fo a provider is encoded in
+the providers source address, like registry.terraform.io/hashicorp/aws. Terraform also allows us to ommit the
+hostname portion for providers on registry.terrafrom.io, so you can write shorter public provider addresses like
+hashicorp/aws.
+
+it is not always possible to access origin registery because of a firewall restriction in yout organization or
+your locality
+
+provider_installation block in the cli configuration allows overriding terraform's default behaviors, so you 
+can force terraform to use a local mirror for some or all of the providers you intend to use
+
+
+general structure:
+
+provider_installation {
+  filesystem_mirror {
+    path = "usr/share/terraform/providers"
+    include = ["example.com/*/*"]
+  }
+  direct {
+    exclude = ["example.com/*/*"]
+  }
+}
+
+
+each nesting level in provider_installation block specifies one installation method. Each installation method 
+can have an include and an exclude pattern that specifies which providers a particular installation method can 
+be used for. In the example above, we specify that any provider whose origin registry is at example.com can be 
+installed only from the filesystem mirror at /usr/share/terraform/providers, while all other providers can be 
+installed only directly from their origin registries.
+
+if a installation method has both include and exclude set, then exclude takes precedence. 
+
+the two installation method types:
+
+ - direct: requires information about the provider directly from its origin registry and download 
+   over the network from the location that registry indicates. This method expects no additional arguments.
+
+ - filesystem_mirror: consult a directory on the local disk for copies of providers. This method requires
+   the additional argument path to indicate which directory to lok in.
+
+   terraform expects the given directory to contain a nested dir structure where the path segments together
+   provide metadata about the available providers. The following two directory structures are supported:
+
+   - packed layout: HOSTNAME/NAMESPACE/TYPE/terraform-provider-TYPE_VERSION_TARGET.zip is the
+     distribution zip file obtained from the provider's origin registry.
+
+  - unpacked layout: HOSTNAME/NAMESPACE/TYPE/VERSION/TARGET is a directory containing the result of extracting
+    the provider's distribution zip file. 
+
+when using unpacked layout, terraform will attempt to create a symbolic link to the mirror dir when installing 
+the provider, rather than creating a deep copy of the directory. Packed layout prevents this because terraform 
+must extract the zip file during installation
+
+you can have multiple filesystem_mirror blocks to allow for searching in different directories
+
+network_mirror: consult a particular HTTPS server for copies of providers, regardless of which registry host 
+they belong to. This method requires the additional argument url to indicate the mirror base URL, which should 
+use the https: scheme and end with a trailing slash.
+
+provider plugin cache
+
+terraform init downloads plugins into a subdirectory of the working direcotry so that each working direcotry 
+is self-contained. if multiple configurations use the same provider, then a separate copy of its plugin will be
+downloaded for each configuration
+
+terraform allows for a local directory to be a shared plugin cache, which allows each distinct plugin binary
+to be downloaded only once.
+
+to enable plugin cache, use plugin_cache_dir setting in the cli configuration file
+
+plugin_cache_dir = "$HOME/.terraform.d/plugin-cache"
+
+//this directory needs to already exist before terraform will cache plugins; terraform doesn't create the directory
+//itself.
+
+
+The TF_PLUGIN_CACHE_DIR environment variable can be used to enable caching or to override an existing cache 
+directory within a particular shell session:
+
+export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"
+
+
+When a plugin cache directory is enabled, the terraform init command will still use the configured or implied 
+installation methods to obtain metadata about which plugins are available, but once a suitable version has 
+been selected it will first check to see if the chosen plugin is already available in the cache directory. If 
+so, Terraform will use the previously-downloaded copy.
+
+
+If the selected plugin is not already in the cache, Terraform will download it into the cache first and then 
+copy it from there into the correct location under your current working directory.
+
+By default Terraform will use packages from the global cache directory only if they match at least one of the 
+checksums recorded in the dependency lock file for that provider. This ensures that Terraform can always 
+generate a complete and correct dependency lock file entry the first time you use a new provider in a 
+particular configuration.
+
+
+//if a team doesn;t include lock file in version control, and someone pulls the repo, then you can make' 
+//terraform treat a package in the cache dir as valid even if there isn't already an entry in the dependency 
+//lock file to confirm it:
+
+plugin_cache_may_break_dependency_lock_file = true
+
+Alternatively, you can set the environment variable TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE to any 
+value other than the empty string or 0, which is equivalent to the above setting.
+
+Setting this option gives Terraform CLI permission to create an incomplete dependency lock file entry for a 
+provider if that would allow Terraform to use the cache to install that provider. In that situation the 
+dependency lock file will be valid for use on the current system but may not be valid for use on another 
+computer with a different operating system or CPU architecture, because it will include only a checksum of the 
+package in the global cache.
+
+
+provider_installation {
+
+  # Use /home/developer/tmp/terraform-null as an overridden package directory
+  # for the hashicorp/null provider. This disables the version and checksum
+  # verifications for this provider and forces Terraform to look for the
+  # null provider plugin in the given directory.
+  dev_overrides {
+    "hashicorp/null" = "/home/developer/tmp/terraform-null"
+  }
+
+  # For all other providers, install them directly from their origin provider
+  # registries as normal. If you omit this, Terraform will _only_ use
+  # the dev_overrides block, and so no other providers will be available.
+  direct {}
+}
+
