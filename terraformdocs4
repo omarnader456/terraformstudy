@@ -1,0 +1,595 @@
+//example configuration
+
+terraform {
+  required_providers {
+    aws = {
+      version = "~> 5.52.0"
+    }
+    random = {
+      version = "~> 3.6.2"
+    }
+  }
+  required_version = "~> 1.1.9"
+}
+
+//we set version of terraform with required_version, and ~> symbol will allow version to be more or equal to 9, but
+can't be different than major and minor versions (1.1). Trying to use versions newer than 1.1.x will cause an 
+error because of the config we set
+
+
+use version subcommand to determine terraform version and version of providers used by your configuration
+
+terraform version
+
+intialize project with terraform init
+// because i have newest version of terraform, the init command will fail because local version of terraform 
+// is too new for configuration
+
+
+terraform versions use format major.minor.patch new minor and patch versions are compatible with configs 
+written for previous versions, even upgrading to new minor version of terraform and still use existing
+configuration. Though, if you upgrade, you might need to change provider version. some version updates may refresh
+state file version or require configuration file edits to implement new features. 
+
+//put your version in required_version after ~> symbol
+
+//now intialize should work
+
+applying config to create example infrastrucutre, use -auto-approve to avoid neeeding to prompt yes
+
+//inspect terraform state file
+
+terraform store's current version in state file, along with state file version format. terraform stores its 
+state files as text, so it can be inspected to determine which version of terraform generated it.
+
+grep -e '"version"' -e '"terraform_version"' terraform.tfstate
+
+terraform only updates the state file version when a new version of terraform requires a change to the state
+file's format. terraform will update the terraform_version whenever you apply a change to the configuration using
+a newer terraform version.
+
+//in general, terraform continues to work with a given state file across minor version updates. 
+//for major or minor releases, terraform will update the state file version if required, and give an error
+//if you attempt to run an older version of terraform using an unsupported state file version. 
+
+If you were to attempt to apply this configuration again using an older version of Terraform that does not 
+support the current state file version, Terraform returns a state lock error and displays the necessary 
+version.
+
+version constraints
+
+1.7.5	Only Terraform v1.7.5 exactly	To upgrade Terraform, first edit the required_version setting
+>= 1.7.5	Any Terraform v1.7.5 or greater	Includes Terraform v2.0.0 and above
+~> 1.7.5	Any Terraform v1.7.x, but not v1.8 or later	Patch version updates should be non-disruptive
+>= 1.7.5, < 1.9.5	Terraform v1.7.5 or greater, but less than v1.9.5	Avoids specific version updates
+
+
+destroy with
+
+terraform destroy // add --auto-approve to prevent mandatory yes prompt
+
+
+//locking and upgrading provider versions
+
+providers manage resources by communicating between terraform and target APIs. when target API changes or adds 
+functionality, provider maintainers may update and version the provider.
+
+//different automation tools or users running same terraform configuration should use the same versions
+of their required providers. 
+
+can manage provider versions in your configuration int wo ways:
+
+ 1- specify provider constraints in configuration terraform block
+ 2- use dependency lock file
+
+if scope of provider version not specified, then terraform downlaods latest provider version that fulfills version 
+constraint. 
+
+//exmaple main.tf file to deploy s3 bucket
+
+provider "aws" {
+  region = "eu-west-1"
+}
+
+resource "random_pet" "pet" {
+  length = 5
+  separator = "-"
+}
+
+resource "aws_s3_bucket" "sample" {
+  bucket = random_pet.pet.id
+
+  tags = {
+    public_bucket = false
+  }
+}
+
+//open terraform.tf file
+
+//specifies required provider and terraform versions
+
+terraform {
+  required_providers {
+    random = {
+      source = "hashicorp/random"
+      version = "3.1.0"
+    }
+
+    aws = {
+      source = "hashicorp/aws"
+      version = ">= 4.5.0"
+    }
+  }
+  required_version ="~>1.2"
+}
+
+//to authenticate with aws, you use either of the following in that order of precedence
+
+1-parameter in the provider configuration
+2- environment variables
+3- shared credentials
+4- shared configuration files
+5- container credentials
+6- instance profile credentials and region 
+
+//same order as aws cli
+
+//aws provider supports assuming  iam roles in either the provider configuration block parameter assume_role or
+in a named profile. supports iam role chaining by specifying list of roles to assume.
+
+//also aws provider support assuming an iam role using  web identity federation and openidconnect  
+aws also supports sourcing credentials from external process when using named profile
+
+//i will use env variab;es not access_key and secret_key arguments in provider block
+
+set these
+export AWS_ACCESS_KEY_ID="someid"
+export AWS_SECRET_ACCESS_KEY="secret"
+
+shared config and credentials files
+
+aws provider can source credentials and other settings from shared configuration and credentials files. 
+these files are located by default at $HOME/.aws/config and $HOME/.aws/credentials on linux and macos, but
+in %USERPROFILE%\.aws\config and %USERPROFILE\.aws\credentials on windows
+
+if no named profile is given, then default is used. Use profile parameter or AWS_PROFILE environment variable to
+specify a named profile
+
+can change location of credentials and config files with the parameters shared_config_files and
+shared_credentials_files, or the environment variables AWS_CONFIG_FILE and AWS_SHARED_CREDENTIALS_FILE
+
+provider "aws" {
+shared_config_files = ["di to location"]
+shared_credentials_files = ["dir to location"]
+profile = "someprofile"
+}
+
+If you're running Terraform on CodeBuild or ECS and have configured an IAM Task Role, Terraform can use the 
+container's Task Role. This support is based on the underlying AWS_CONTAINER_CREDENTIALS_RELATIVE_URI and 
+AWS_CONTAINER_CREDENTIALS_FULL_URI environment variables being automatically set by those services or manually 
+for advanced usage.
+
+If you're running Terraform on EKS and have configured IAM Roles for Service Accounts (IRSA), Terraform can 
+use the pod's role. This support is based on the underlying AWS_ROLE_ARN and AWS_WEB_IDENTITY_TOKEN_FILE 
+environment variables being automatically set by Kubernetes or manually for advanced usage.
+
+
+When the AWS Provider is running on an EC2 instance with an IAM Instance Profile set, the provider can source credentials from the EC2 Instance Metadata Service. Both IMDS v1 and IMDS v2 are supported.
+
+A custom endpoint for the metadata service can be provided using the ec2_metadata_service_endpoint parameter 
+or the AWS_EC2_METADATA_SERVICE_ENDPOINT environment variable.
+
+
+if supplied with a role ARN, aws provider will attempt to assume this role using supplied credentials
+role_arn is a unique identifier string for a specific iam role in AWS
+provider "aws" {
+  assume_role {
+    role_arn = "arn:aws:iam::1243356:role/ROLE_NAME"
+    session_name = "SESSION_NAME"
+    external_id = "EXTERNAL_ID" 
+  }
+}
+
+To assume a role with role chaining, do the following:
+
+provider "aws" {
+  assume_role {
+    role_arn = "arn:aws:iam::123456789012:role/INITIAL_ROLE_NAME"
+  }
+  assume_role {
+    role_arn = "arn:aws:iam::123456789012:role/FINAL_ROLE_NAME"
+  }
+}
+
+
+If provided with a role ARN and a token from a web identity provider, the AWS Provider will attempt to assume 
+this role using the supplied credentials.
+
+
+provider "aws" {
+  assume_role_with_web_identity {
+    role_arn = "arn:aws:iam::198548255:role/ROLE_NAME"
+    session_name = "SESSION_NAME"
+    web_identity_token_file = "path to token file"
+  }
+}
+
+To use an external process to source credentials, the process must be configured in a named profile, including 
+the default profile. The profile is configured in a shared configuration file.
+
+
+provider "aws" {
+  profile = "customprofile"
+}
+
+In Terraform, a profile is a named set of cloud credentials and settings (defined in your local cloud CLI 
+configuration files, like ~/.aws/credentials and ~/.aws/config) that tells a provider which account or IAM 
+identity to authenticate as.
+
+
+When you initialize a Terraform configuration for the first time with Terraform 1.1 or later, Terraform will 
+generate a new .terraform.lock.hcl file in the current working directory. You should include the lock file in 
+your version control repository to ensure that Terraform uses the same provider versions across your team and 
+in ephemeral remote execution environments.
+
+
+Notice that instead of installing the latest version of the AWS provider that conforms with the configured 
+version constraints, Terraform installed the version specified in the lock file. While initializing your 
+workspace, Terraform read the dependency lock file and downloaded the specified versions of the AWS and random 
+providers.
+
+
+doing terraform init -upgrade will will upgrade all providers to the latest version consistent within the 
+version constraints specified in your configuration
+
+Terraform Block Reference
+
+hierarchy
+
+    terraform
+        required_version   string
+        required_providers   block
+            <PROVIDER>   block
+                version   string
+                source   string
+        provider_meta "<LABEL>"   block
+        backend "<BACKEND_TYPE>"   block | mutually exclusive with cloud
+        cloud   block | mutually exclusive with backend
+            organization   string | required when connecting to HCP Terraform
+            workspaces   block | required when connecting to HCP Terraform
+                tags   list | mutually exclusive with name
+                name   string | mutually exclusive with tags
+                project   string
+            hostname   string | app.terraform.io
+            token   string
+        experiments   list
+
+
+terraform {
+  required_version = "<version>"
+  required_providers {
+    <PROVIDER> {
+      version = "<version-constraints>"
+      source = "<provider-address>"
+    }
+  }
+  provider_meta "<LABEL>" {
+    # only used for specific cases
+  }
+  backend "<TYPE>" {
+    # backend is mutually exclusive with 'cloud'
+    "<ARGUMENTS>"
+  }
+  cloud {
+    # 'cloud' is mutually exclusive with 'backend'
+    organization = "<organization-name>"
+    workspaces {
+      tags = [  "<tag>" ]
+      name = "<workspace-name>"
+      project = "<project-name>"
+    }
+    hostname = "app.terraform.io"
+    token = "<TOKEN>"
+  }
+  experiments = [ "<feature-name>" ]
+}
+
+Parent block that contains configurations that define Terraform behavior. You can only use constant values in 
+the terraform block. Arguments in the terraform block cannot refer to named objects, such as resources and 
+input variables. Additionally, you cannot use built-in Terraform language functions in the block
+
+provider_meta "<LABEL>"
+specifies metadata fields that a provider may expect
+
+terraform {
+  provider_meta {
+    <DATA>
+  }
+  # . . .
+}
+
+individual modules can populate metadata fields independently of any provider configuration.
+
+backend "<BACKEND_TYPE>"
+
+mechanism for storing terraform state files
+
+terraform {
+  backend "<TYPE>" {
+    <backend-configuration>
+  }
+  # . . .
+}
+
+You cannot configure a backend block when the configuration also contains a cloud configuration for storing 
+state data.
+
+cloud
+
+Specifies a set of attributes that allow the Terraform configuration to connect to either HCP Terraform or a 
+Terraform Enterprise installation.
+
+terraform {
+  cloud  {
+    <cloud-configuration>
+  }
+  # . . .
+}
+
+HCP Terraform and Terraform Enterprise provide state storage, remote execution, and other benefits. 
+
+You can only provide one cloud block per configuration.
+
+You cannot configure a cloud block when the configuration also contains a backend configuration for storing 
+state data.
+
+The cloud block cannot refer to named values, such as input variables, locals, or data source attributes.
+
+organization
+
+Specifies the name of the organization you want to connect to. 
+
+terraform {
+  cloud {
+    organization = "<org-name>"
+  }
+}
+
+instead of hardcoding name, isntead use TF_CLOUD_ORGANIZATION
+
+workspaces 
+specifies metadata for matching workspace in HCP TERRAFORM 
+terraform {
+  cloud {
+    workspaces {
+      tags = [ "<workspace-tag>" ] # mutually exclusive with 'name'
+      name = "<workspace-name>" # mutually exlusive with tags
+      project = "<project-name>"
+    }
+  }
+}
+
+terraform associates configuration with workspaces managed in HCP terraform that match specified tags, name, 
+or project. Can specify following metadata in workspaces block:
+
+tags Specifies either a map of strings as key-value tags or a list of single-value, key-only tags. Terraform 
+associates the configuration with workspaces that match all tags. New workspaces created from the working 
+directory inherit the tags. You cannot set this attribute and the name attribute in the same configuration. 
+Array of strings or map of strings name Specifies an HCP Terraform workspace name to associate the Terraform 
+configuration with. You can only use the working directory with the workspace named in the configuration. You 
+cannot manage the workspace from the Terraform CLI. You cannot set this attribute and the tags attribute in 
+the same configuration.
+
+Instead of hardcoding a single workspace as a string, you can alternatively use the TF_WORKSPACE environment 
+	variable. String
+project Specifies the name of an HCP Terraform project. Terraform creates all workspaces that use this 
+configuration in the project. Using the terraform workspace list command in the working directory returns only 
+workspaces in the specified project.
+
+Instead of hardcoding the project as a string, you can alternatively use the TF_CLOUD_PROJECT environment variable.
+	String
+
+hostname 
+
+secifies hostname for a terraform enterprise deployment
+terraform {
+  cloud {
+    hostname = "app.terraform.io"
+  }
+}
+
+Instead of hardcoding the hostname of the Terraform Enterprise deployment, you can alternatively use the 
+TF_CLOUD_HOSTNAME environment variable.
+
+
+token
+specifies token for authenticating with HCP terraform
+
+terraform {
+  cloud {
+    token = "<token>"
+  }
+}
+
+recommended to ommit token from the configuration and either using terraform login command or manually configuring
+credentials in cli configuration file
+
+experiments
+experimental list of feature names you want to opt in
+
+terraform {
+  experiments = [ "<feature-name>" ]
+}
+
+In releases where experimental features are available, you can enable them on a per-module basis.
+
+environment variables to configure cloud block:
+
+TF_CLOUD_ORGANIZATION - The name of the organization. Terraform reads this variable when organization is 
+omitted from the cloud block`. If both are specified, the configuration takes precedence.
+
+TF_CLOUD_HOSTNAME - The hostname of a Terraform Enterprise installation. Terraform reads this when hostname is 
+omitted from the cloud block. If both are specified, the configuration takes precedence.
+
+TF_CLOUD_PROJECT - The name of an HCP Terraform project. Terraform reads this when workspaces.project is 
+omitted from the cloud block. If both are specified, the cloud block configuration takes precedence.
+
+TF_WORKSPACE - The name of a single HCP Terraform workspace. Terraform reads this when workspaces is omitted 
+from the cloud block. HCP Terraform will not create a new workspace from this variable; the workspace must 
+exist in the specified organization. You can set TF_WORKSPACE if the cloud block uses tags. However, the value 
+of TF_WORKSPACE must be included in the set of tags. This variable also selects the workspace in your local 
+environment.
+
+Connect to HCP Terraform
+
+In the following example, the configuration links the working directory to workspaces in the example_corp 
+organization that contain the layer=app tag:
+
+terraform {
+  cloud {
+    organization = "example_corp"
+    workspaces {
+      tags = {
+        layer = "app"
+      }
+    }
+  }
+}
+
+
+Connect to Terraform Enterprise
+
+In the following example, the configuration links the working directory to workspaces in the example_corp 
+organization that contain the app key-only tag. Key-only tags must be used with versions of Terraform 
+Enterprise prior to v202411-1 or versions of Terraform prior to v1.10. The hostname field is required in the 
+configuration unless you use the TF_CLOUD_HOSTNAME environment variable:
+
+terraform {
+  cloud {
+    organization = "example_corp"
+    hostname = "my.terraform-enterprise.host"
+    workspaces {
+      tags = ["apps"]
+    }
+  }
+}
+
+Connect to Terraform Enterprise using environment variables
+
+In the following example, Terraform checks the TF_CLOUD_ORGANIZATION and TF_CLOUD_HOSTNAME environment 
+variables and automatically populates the organization and hostname arguments. During initialization, the 
+local Terraform CLI connects the working directory to Terraform Enterprise using those values. As a result, 
+Terraform links the configuration to either HCP Terraform or Terraform Enterprise and allows teams to reuse 
+the configuration in different continuous integration pipelines:
+
+
+terraform {
+  cloud {
+    workspaces {
+      tags = ["app"]
+    }
+  }
+}
+
+
+Local Names
+
+Local names are module-specific, and are assigned when requiring a provider. Local names must be unique per-module.
+
+Outside of the required_providers block, Terraform configurations always refer to providers by their local 
+names. For example, the following configuration declares mycloud as the local name for mycorp/mycloud, then 
+uses that local name when configuring the provider:
+
+terraform {
+  required_providers {
+    mycloud = {
+      source  = "mycorp/mycloud"
+      version = "~> 1.0"
+    }
+  }
+}
+
+provider "mycloud" {
+  # ...
+}
+
+Users of a provider can choose any local name for it. However, nearly every provider has a preferred local 
+name, which it uses as a prefix for all of its resource types. (For example, resources from hashicorp/aws all 
+begin with aws, like aws_instance or aws_security_group.)
+
+Whenever possible, you should use a provider's preferred local name. This makes your configurations easier to 
+understand, and lets you omit the provider meta-argument from most of your resources. (If a resource doesn't 
+specify which provider configuration to use, Terraform interprets the first word of the resource type as a 
+local provider name.)
+
+
+Source Addresses
+
+A provider's source address is its global identifier. It also specifies the primary location where Terraform 
+can download it.
+
+Source addresses consist of three parts delimited by slashes (/), as follows:
+
+[<HOSTNAME>/]<NAMESPACE>/<TYPE>
+
+Examples of valid provider source address formats include:
+
+    NAMESPACE/TYPE
+    HOSTNAME/NAMESPACE/TYPE
+
+    Hostname (optional): The hostname of the Terraform registry that distributes the provider. If omitted, 
+    this defaults to registry.terraform.io, the hostname of the public Terraform Registry.
+
+    Namespace: An organizational namespace within the specified registry. For the public Terraform Registry 
+    and for HCP Terraform's private registry, this represents the organization that publishes the provider. 
+    This field may have other meanings for other registry hosts.
+
+    Type: A short name for the platform or system the provider manages. Must be unique within a particular 
+    namespace on a particular registry host.
+
+    The type is usually the provider's preferred local name. (There are exceptions; for example, 
+    hashicorp/google-beta is an alternate release channel for hashicorp/google, so its preferred local name is 
+    google.
+
+
+
+Handling Local Name Conflicts
+
+Whenever possible, we recommend using a provider's preferred local name, which is usually the same as the 
+"type" portion of its source address.
+
+However, it's sometimes necessary to use two providers with the same preferred local name in the same module, 
+usually when the providers are named after a generic infrastructure type. Terraform requires unique local 
+names for each provider in a module, so you'll need to use a non-preferred name for at least one of them.
+
+When this happens, we recommend combining each provider's namespace with its type name to produce compound 
+local names with a dash:
+
+terraform {
+  required_providers {
+    # In the rare situation of using two providers that
+    # have the same type name -- "http" in this example --
+    # use a compound local name to distinguish them.
+    hashicorp-http = {
+      source  = "hashicorp/http"
+      version = "~> 2.0"
+    }
+    mycorp-http = {
+      source  = "mycorp/http"
+      version = "~> 1.0"
+    }
+  }
+}
+
+# References to these providers elsewhere in the
+# module will use these compound local names.
+provider "mycorp-http" {
+  # ...
+}
+
+data "http" "example" {
+  provider = hashicorp-http
+  #...
+}
+
+
