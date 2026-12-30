@@ -1,0 +1,151 @@
+terraform cli
+
+primary way to interract with terraform and execute workflow steps
+
+offers:
+
+ - unified Workflow: ensures repeatability and consistency across your workflow regardless of platform used 
+ with terraform
+
+ - command interface: command-line tool to manage infrastructure through commands like terraform 
+ init/plan/apply/destroy
+
+ - consistent pattern: follow a consistent pattern: terraform <command> [options]
+
+//same workflow used across cloud providers
+
+Example terraform CLI commands
+
+terraform plan -out=planfile
+
+Mapping workflow to terraform commands
+
+ - Write: write in file infrastructure; we need to define what we want terraform to manage
+
+ - initialize: use terraform init to initialize director: intilaize backend by configuring sate file location,
+   downloads providers into .terraform/providers/ while updating or generating .terraform.lock.hcl, and downloads
+   modules into .terraform/modules/. lock file saved in ./,terraform.lock.hcl (root working dir).
+   state file stored in .terraform.tfstate alongside .terraform.tfstate.backup (root dir).
+
+ - plan: run  terraform plan to preview changes. 
+
+ - apply: actual stage where infrastructure is deployed (run terraform apply). This stage makes actual changes 
+ to real-world infrastructure. Use -auto-approve to avoid prompt confirmation, and us -input=false to disable
+ interactive prompts
+
+ - Destroy: run  terraform destroy to actually destroy and teardown infrastructure you no longer want. 
+
+Terraform subcommand
+
+terraform validate //checks if your configuration is correct
+
+terraform state //allows you to manage items in state file
+
+terraform show //shows info about terraform managed infrastructure
+
+terraform import //brings existing infrastructure under terraform management
+
+Env variables with the cli
+
+//env vars allows us to pass configuration setttings and credentials to terraform without hardcoding them into
+//files.
+
+//better security because sensitive data, such as API keys, are not saved to a .tf file
+
+//generally env vars gives us flexible way to manage terraform settings, credentials, and configurations. 
+//just set once in enviroment and terraform picks them up automatically
+
+//very useful for managing credential security
+
+//can also config terraform behavior with env vars without modifying .tf files
+
+export TF_LOG=DEBUG
+
+//terraform provides logging, and here we set logging level to DEBUG 
+
+export TF_VAR_sve_name="prod-db-01"
+
+//terraform lets you set variables using env vars prefixed with tf.var (btw dot encoded as underscor '_').
+
+//now this one not directly connected to terraform, but used by terraform heavily in alot of environments 
+
+export AWS_ACCESS_KEY_ID=<someaccess key>
+
+//here we set credential for cloud provider
+
+//terraform checks in a number of places for credentials and if it does not find them, then it looks at 
+//env variables to see if any exist there
+
+//benefit is credentials not stored in terraform configurations
+
+//no need to worry about accidental commit to repository
+
+Support features for Terraform CLI
+
+ - Auto-Complete: tab completion helps quickly fill in subcommands, flags, and file paths when tab key is pressed
+   reduces typing erros and ensures valid terraform commands
+ (available in almost all shell environments, including linux, macos, and windows)
+   available for bash and zsh after enabling with terraform -install-autocomplete
+
+for automcomplete on bash ubuntu linux
+
+terraform -install-autocomplete
+
+then releoad .bashrc file with
+source ~/.bashrc
+
+ //terrafomr help command builtin documentation
+
+terraform --help
+
+also use
+terraform <command> --help //details about specific command
+
+//format code to best practises
+
+terraform fmt
+
+add -recursive flag to also format fles in subdirectories
+
+terraform fmt -recursive
+
+
+for terraform plan 
+
+-replace=resource forces replacement of particular resource using its resource address
+
+-target=resource limits planning operation to only that given module, resource, or resource instance and all of
+its dependencies 
+
+-var 'foo=bar' sets a value for one of the input variables in the root module of the configuration. 
+
+//declare variable block in terraform configuration file
+
+variable "num_of_pets" {
+   type = number
+   descripton = "number of pets to generate"
+   default = <number>
+}
+
+reference in random_pet resource type instance
+
+resource "random_pet" "name" {
+   length = var.num_of_pets
+}
+
+if wee add aws, provider, than terraform needs to authenticate to aws to our accout
+
+provider "aws" {
+region ="eu-west-1"
+}
+
+can add access key token through env variables
+
+export AWS_ACCESS_KEY_ID=<id >
+
+if using VAULT, i can provide hash record vault token
+
+export VAULT_TOKEN=hvs.nfesjnsdf
+
+
+
