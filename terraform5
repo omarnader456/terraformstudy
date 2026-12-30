@@ -25,7 +25,7 @@ Mapping workflow to terraform commands
  - initialize: use terraform init to initialize director: intilaize backend by configuring sate file location,
    downloads providers into .terraform/providers/ while updating or generating .terraform.lock.hcl, and downloads
    modules into .terraform/modules/. lock file saved in ./,terraform.lock.hcl (root working dir).
-   state file stored in .terraform.tfstate alongside .terraform.tfstate.backup (root dir).
+   state file stored in terraform.tfstate alongside terraform.tfstate.backup (root dir).
 
  - plan: run  terraform plan to preview changes. 
 
