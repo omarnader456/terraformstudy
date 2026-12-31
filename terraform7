@@ -1,0 +1,903 @@
+Terraform Configuration Fundamentals
+
+Terraform Blocks
+
+ - clear structure: every component has specific purpose; so easy to organize and understand configuration
+
+ - Flexible and modular: flexible design; no need to use all the components to buil infrastructure.
+
+ - Reusable patterns: use components thoughtfully to create reusable, modular configurations that are 
+ maintainable and scalable
+
+Block Types
+
+ provider - connects terraform to cloud platforms or services (e.g., aws, azure, gcp, vmware)
+
+ resource - the infrastructure that terraform creates, updates, or deletes (e.g., vms, storage)
+
+ data - retrieve information about existing resources to use in your condifuration
+
+ variable - make code reusable by defining values that can be customized for each run
+
+ output - display important information about resources after deployment
+
+ terraform - define specific settings or resources in a configuration, like req. Terraform version
+
+ module - reusable configurations that group related resources; easy to share configs
+
+ import - pulls in existing resources into terraform management
+
+terraform core system responsible for reading configuration, maintaining state, and creating execution plans
+
+however, core system doesn't know how to interact with infrastructure platforms
+
+each provider maintains api calls and authentication methods needed to work with these respective platforms.
+
+There are also service providers that extend terraform capabilities beyond just managing infrastructure. These
+allow us to manage resources in toher services, such as github, dns providers, monitoring systems, and other
+api-driven platforms. 
+
+This separation makes terraform powerful and flexible
+
+provider block is interface between terraform and cloud provider we want to manage wrritten in hcl like 
+everything else need providers, else terraform just a universal-remote without any device codes; so the basic 
+framework there, but no way to communicate with specific platforms
+
+you specify connectivity parameter when using providers, not just region and endpoints; but also use 
+authentication methods, api versions, and provider specific features. 
+
+provider block determines scope and boundary of what terraform can manage
+
+each provider introduces its own resource types, like ec2 for aws instance, and s3 bucket for storage
+
+resources implemented by provider
+  - without providers, terraform can't provision and manage infrastructure.
+
+who publishes providers
+  - hashi corp maintains providers, but some managed by partners and terraform community
+
+developed separately from terrafrom core
+  -functionality can be addded/changed per version
+
+provider "aws" {
+  region = "eu-west-1"
+  profile = "prd-workload"
+}
+
+profile is pointing  to a preconfigured provider file
+
+
+//azure provider more complicated 
+
+provider "azurerm" {
+  features {}
+
+  tenant_id = "tenant-id"
+  subscription_id = "sub-id"
+  client_id = "client_id"
+  client_secret = "client_secret"
+}
+
+feature block specific to azure provider and allows enabling and disabling specific features
+
+every resource created in terraform must be associated with a provider
+
+
+//withazure block, the credntials are specified in provider block; this is bad practise, better to use 
+//environment variables
+
+some providers need credentials or access tokens to authenticate and manage resources on the target platform 
+(e.g., AWS access keys, GitHub API token)
+
+AWS typically uses access keys and secret keys, azure uses service principals with client ids and secrets,
+github uses personnel access tokens or OAuth tokens, and GCP may use service account keys.
+
+these credentials allow terraform to make critical changes in your accounts
+
+best practise is to regularly rotate these credentials, principle of least privileges - so terrafrom will only be
+allowed to do what we want and not have permission to do anything outside this, credntial lifecycle management, and 
+ensure using secure credentials solutions like hasicorp vault.
+
+one provider block allows terraform to manage multiple resources on the platform (e.g., a single aws provider lets
+terraform enable ec2 instqance, s3 buckets, eks clusters).
+
+no need por separate provider blocks for each service in a platform.
+
+providers stored in github, the documentation can be found in terraform registry -> registry.terraform.io
+
+when declaring a provider, terraform downloads that provider to local machine
+
+//ake sure you specify provider version to ensure reproducible terraform configurations
+
+you can have more than one provider for the same type to manage different accounts, or deploy to different
+regions, etc. If you do use more than one, than other provider blocks in the same type need to have an alias
+to be able to reference them in your code. 
+
+in terraform, the provider meta argument will explicitly assign a resource to one of those specific provider
+configurations.  Usefull in multi-cloud or multi-account deployments, where we need to control exactly where resource
+is provisioned. need to use provider = <provider_alias> syntax 
+
+so basically reference it inside resource block with provider meta argument
+
+example
+
+provider "aws" {
+  alias = "dev"
+  region = "us-east-1"
+}
+
+provider "aws" {
+  alias = "prod"
+  region = "us-west-1"
+}
+
+resource "aws_s3_bucket" "dev_bucket" {
+  provider aws.dev
+  bucket = "dev-bucket"
+}
+
+resource "aws_s3_bucket" "prod_bucket" {
+  provider = aws.prod
+  bucket = "prod-bucket"
+}
+
+//each provider block can carry different credentials and configurations arguments
+
+now if you left the alias argument from the us-east-1 aws provider, then any resource belonging to the aws 
+provider that does not reference a provider will use the us-east-1 provider; it will serve as the default option
+so without provider meta argument in resource, we default to the provider without alias tag.
+
+lab
+
+main.tf
+
+resource "aws_s3"bucket" "east" {
+  for_each = var.buckets_east
+  bucket = each.value
+
+  tags = {
+    Name = "${each.key}-prod-buckets"
+    Environment = "prod"
+  }
+}
+
+resource "aws_s3_bucket" "west" {
+  provider = aws.west
+  for_each = var.buckets_west
+  bucket = each.value
+
+  tags {
+    Name = "${each.key}-prod-buckets"
+    Environment = "prod"
+  }
+}
+
+//so we have resource type aws_s3_bucket with local name east and another with local name west
+
+// for_each = var.buckets_east : loops over a map (or object) variable named buckets_east to create one bucket 
+// per entry
+
+//bucket = each.bvalue sets the actual globally unique aws s3 bucket name using the value of each map entry
+
+provider: references the default aws provider configuration or if we added provider meta tag, then that 
+provider with alias arg
+
+tag: attached metadata tag to each bucket, dyna,ically naming the Name tag using the map's key (${each.key}-prod\
+-buckets)
+
+variable.tf file
+
+variable "bucket-east" {
+  type = map(string)
+  default = {
+    "backup-bucket" = "backup-bucket for east region of us"
+    "terraform-bucket" = "terraform bucket for east region"
+  }
+}
+
+variable "bucket-west" {
+  type = map(string)
+  default = {
+    "backup-bucket" = "backup-bucket for west region"
+    "terraform-bucket" = "terraform bucket for west region"
+  }
+}
+
+
+providers.tf
+
+provider "aws" {
+  region = "us-east-1"
+}
+
+provider "aws" {
+  alias = "west"
+  region = "us-west-2"
+}
+
+btw to install aws cli
+
+download and install pzip file with curl
+
+curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
+
+// unzip file
+
+unzip awscliv2.zip
+
+// install but make sure to give admin priv
+sudo ./aws/install
+
+to verify aws credentials are correct (env var AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY) with
+aws sts get-caller-identity
+
+//because i am in egypt and have free account; aws changed things so that free account automatically managed 
+//by them and do not possess fulla dmin privileges, so i can not edit aws organization scp. Now one of the policies
+//basically restricts me from creating an s3 bucket in other regiosn; because i live in egypt, the region i can
+//create a bucket for on a free tier is eu-north-1. If i get paid account, i will be able to edit aws organization
+//and change that scp to allow for working wirth other regions.
+
+Terraform Resources
+
+now providers connect us to cloud providers and define resources that correpond to resources on thows platforms
+that we can manage in order to run our application workloads.
+
+//if working with kubernetes provider, you will deal with different resource types: pods, persistent volume claims,
+//kubernetes secrets, and kubernetes services
+
+//for aws, you might manage: lambda functions, s3 buckets, ec2 instances
+
+//the good thing about terraform is despite different providers, you still use the same syntax to manage them all
+
+
+Resource Block
+
+ -core element in terraform; it defines specific infrastructure pieces you want to create, manage, or modify, such
+  as virtual machines, databases, or networks
+
+ -resource blocks use a resource type (e.g., aws_instance) and a unique name. This is a blueprint with the settings
+  you need to configure each resource
+
+  any changes you make to your resource blocks even after creating it get applied durig the next terraform 
+  apply operation
+
+
+  What type of resource is needed: - resource type identifies the type of resource that you need. Value 
+  determined by the provider depending on the desired resource
+  //aws resources start with aws, while azure provider resources start with azurerm (both are followed by 
+  //underscore)
+
+  How resource is configured: each resource block includes settings (or arguments) that configure its behavior
+  // so if you create a vm in cloud platform, you must specify cpu, memory, etc; the same settings must be
+  // specified in the arguments section of the resource block if you use terraform to create the vm instead
+  // of doing that manually via the actuall cloud provider web-app.
+
+  Resource Identifier: every resource block is identified by a type and a name, and this makes it easy to reference
+  in other parts of your configuration. 
+
+example
+
+  resource "aws_instance" "web" {
+  ami = "ami-013345"
+  instance_type = "t2.micro"
+
+  key_name = "prd-web-key"
+  subnet_id = "subnet_123abc"
+
+  tags = {
+    Name = "prd-web-svr_01"
+  }
+}
+
+resource "aws_instance" "db" {
+  instance_type = "m5.4xlarge"
+  ami = "ami-0c55b159"
+}
+
+for web resource of type aws_instance has an image arg 'ami' and size set with isntance_type arg in the 
+resource block. Also, there is a key anme for connectivity (ssh access through key_name arg), and a subnet 
+to place instance on (subnet_id arg). The aws_instance resource type is just an ec2 instance.
+There is also a tag argument, and this can be used to add the instance to cost management or operations.
+
+example Web application
+
+ -Load Balancer to serve traffic
+ -Firewall Rule to permit client access to hit our webserver
+ -virtual machine (web server itself) to host our application
+ -backend database that stores customer data
+
+//configure all this in one terraform configuration 'webapp.tf':
+
+#load balancer resource
+resource "aws_lb" "public_load_balancer" {
+  name = "prd-web-lb"
+  load_balancer_type = "network"
+}
+
+#security firewall policy using Fortinet's FortOS provider
+//poicy accepts traffic on port 443
+resource "fortios_firewall_policy" "db" {
+  action = "accept"
+  name = "allow_web_443"
+}
+
+#web server instance uses a T3 large instance type
+resource "aws_instance" "web" {
+  instance_type = "t3.large"
+  ami = "ami-0c55b159"
+}
+
+#database instance using MySWL as engine, and maybe D3 or T3 large instance class
+resource "aws_db_instance" "prd-db" {
+  engine = "mysql"
+  instance_class = "db.t3.large"
+}
+
+Resource Referencing
+
+Dynamically pull information from one resource block to another, creating a connected configuration
+//use reference type followed by resource name
+
+for load balancer we declared in resource block, its reference is aws_lb.public_load_balancer
+//later when creating a dns record resource block, we could point to the public load balancer using a resource 
+//reference and ip address of this laod balancer when creating the dns record
+
+for fotinet fortos firewall policy resource block, the reference is fortios_firewall_policy.db
+
+for web server ec2 instance, the reference is aws_instance.web
+
+//now db is aws_db_instance.prd_db
+
+ we can dynamically reference one resource in another when one resource needs info about another; this is what is
+called an implicit dependency, and how terraform determines the order of creating resources
+
+example for github
+
+resource "github_repository" "prod_repo" {
+  name = "prod-app-xyz-repo"
+  visibility = "private"
+}
+
+//just block to create new github repository in my organization 
+
+//now running plan and apply would cause a new github repo being created
+
+//to create branch for that repository
+
+resource "github_branch" "default" {
+  repository = "prod-app-xyz-repo"
+  branch = "main"
+}
+
+now as an example of resource references, instead of naming repo in github_branch resource block directly, we just
+reference the block that defined the github repo
+
+change repository arg in github_branch resource type
+
+repository = github_repository.prod_repo.name
+
+setting default branch in our github repo
+
+resource "github_branch_default" "default" {
+  repository = github_repository.prod_repo.name
+  branch = github_branch.default.branch
+}
+
+//notice that branch in default branch resource block references the branch from the branch block
+
+Resource names must start with letter or underscore, and can only contain letters, digits, underscores, and dashes
+
+//recommended to use lowercase or snakecase
+
+Data Blocks
+
+instead of creating infrastructure, this block allows us to access information about existing infrastructure
+
+//terrafrom can quesry infrastructure either those created or those not managed by terraform
+
+//include image templates for virtual machines, kubernetes clusters, cloud databases, or existing storage account
+
+for example if team wants to create new containerized workflow, and there is already an AKS cluster exists in 
+your azure subscription and in a resource group; instead of defining it again in terraform, we could use a 
+data block to look it up and use its attributes dynamically in configuration. Then, use that information as part of
+your virtual machine configuration, 
+
+
+say new application we want to deploy using terraform . create one or more vms using resource blocks in
+terraform. We need to tell terraform what clusters to deploy vms on.
+
+environment might have multiple clusters running in a data center.
+
+example clusters: internal cluster, cloud cluster, or colo cluster
+
+we can create a data block, query the proper cluster, and retrieve information about the cluster. Now in vms, we
+can reference that information we retreived dynamically inside the vm resource block
+This technique allows us to use same block to deploy vms, but maybe target different clusters based upon the
+information that was retrieved by the data block. 
+
+aws example
+if we want to create subnets in aws account, part of requirement is referencing which vpc the subnet
+belongs to. We might know vpc name, but subnet block requires vpc id to create subnet.
+
+if terraform, create data block for virtual private network (vpc) and lets say 3 subnet resource blocks
+
+data block will query the existing vpc in the aws cloud and retrieve relevant data that we can use to 
+configure subnet blocks
+we can also get vpc ip and use that to define ip blocks in our subnets
+
+Data Block
+
+Data block allow terraform to access information about existing resources rather than creating new ones
+
+access existing infrastructure: retrieve details of existing resources so they can be referenced in other 
+terraform blocks
+
+dependency resolution: data blocks help one resource rely on the properties of another existing one
+
+//goof if you dont want to hard code values (better security in general)
+// also we could provision s3 bucket policy, but require arm of existing bucket that is already in our account
+//data block will do this for us
+
+example data block
+
+data "aws_vpc" "prd" {
+  filter {
+    name = "tag:NAME"
+    values = ["prd-vpc"]
+  }
+}
+
+//resource we want to quesry in data block is a resource of type aws_vpc
+//block name is prd  
+//inside data block, we give terraform info about the resource block we want to query
+//we are looking for vpc with name prd-vpc
+
+
+//now use this information to create subnet resource
+
+resource "aws_subnet" "pub" {
+  vpc_id = data.aws_vpc.prd.id 
+  cir_block = "10.0.6.0/24"
+  ...
+}
+
+//here we referenced id of the vpc we queried in data block
+
+//for data block
+filter: tells aws provider to search for resources meeting specific criteria
+name = "tag:Name" : specifies aws attribute to search for. tag:<key> tells aws to look for resource's tag; we are
+  specifying tag with key = Name.
+values = ["prd-vpc"]: specifies list of acceptable matches for attribute; 
+uses list because aws supports matching against multiple values at once. we are lloking at Name tag with value
+ prd-vpc
+
+//we can output information we queried with output block 
+
+output "prd-vpc-subnet" {
+  value = data.aws_vpc.prd.cidr_block
+}
+
+
+data block always starts with data key word; this tells terraform search for resource instead of createing one
+
+type of resource to obtain defines provider and resource to obtain
+
+then there is a local name given and used to reference data block ("prd")
+
+data "azurerm_resource_group" "dev" {
+  name = "dev-resource-group"
+}
+
+//the data block gets information about azure-resource-group anmed dev-resource-group
+
+data "kubernetes_namespace" "app" {
+  metadata {
+    name = "customer-app"
+  }
+}
+
+// get data about the default namespace for a kubernetes cluster
+
+data block can get wide range of information about the specified resource-called attributes
+
+//when referencing an attibute in data block:
+data.<type>.<name>.<attribute>
+
+for aws_vpc data block, we can run it to find out the arn value for the block (arn for amazon resource name)
+
+
+Variable Block
+
+if we are trying to manage terraform infrastructure acroos say three environments: production, development, 
+and test; then we will probably have very similar code blocks across the environments, but they will have some
+differences partaining to their respective functionality. 
+hardcoding is inefficient, because we could have the same resource or simialr resources in the three
+environments, and they will have arguments repeated between them, so we will ahve to repeat writting the
+same argument three times
+
+This style is messy and a nightmare to maintain, as a single change must be repeated multiple times wherever that
+argument is used in whichever environment and how many times that environment uses the same argument value
+
+if you need to deploy critical security fix, then this will increase risk of errror, or accidentally pasting 
+production sensitive values into development setup. Also, team members would be forced to also adopt this error
+prone and messy style just to fix the spagheti code
+
+infrastructure as code principle - dry: don't repeat yourself
+
+we could have thrree teams: cloud ops for production env, qa team for qa env, and dev team for development env.
+
+we can use variable references as a single source of truth for our configuration
+
+//so the three teams can maintain their own respective variable files and use them to plugin into the shared 
+//configuration core workflow
+
+//this allows us to define a central file for workflows, and then just sizing the vms, database, compute 
+//resources, subnets using the different variable arguments defined by each of the teams.
+
+variables are ways to define inputs that terraform can use and reuse in its blocks
+//makes configurations customizable and flexible
+
+dynamix inputs for our dynamic code: variables allow configurations to adapt to using different values for
+different environemtns or scenarios
+
+centralized management of values: by defining variables in one place, you can update values without modiying 
+multiple resource blocks
+
+improved reusabiltiy of our code: variable blocks make terraform configurations modular and reusable across projects
+and teams. 
+
+
+variable "vsphere_datacenter" {
+  description = "Name of datacenter"
+  type = string
+  default = "prd-workload-dc"
+}
+
+type block declares variable type, and this is optional because terraform infers the type from the value you give
+description is a description of the variable
+default is a default value set for variable if you dont define value a variable for your variable anywhere else
+in your code
+
+variable "vsphere_networks" {
+  description = "list of networks"
+  type = list(string)
+  default = [
+    "vm network",
+    "management network"
+  ]
+}
+
+here we have a variable of type list string; the name suggests it manages multiple network names, or other 
+similarly grouped values
+
+easy to maintain code and understand code when reviewing or someone new comes in and needs to study what
+already exists
+
+variable name is how we reference the variable in our terraform configuration 
+
+variable "bucket_name" {
+  type = string
+  default = "my-app-bucket"
+}
+
+resource "aws_s3_bucket" "example" {
+  bucket = var.bucket_name # 
+}
+
+//referencing bucket name using variable defined in variable block in aws_s3_bucket block
+
+variable "tag_config" {
+  type = object({
+    key = string
+    value = string
+  })
+  default = {
+    key = "environment"
+    value = "prod"
+  }
+}
+
+resource resource = "aws_s3_bucket" "example" {
+  bucket = "my-app-bucket"
+  tags = {
+    (var.tag_config.key) = var.tag_config.value
+  }
+}
+
+//we can use any name to name attribute in the object type
+
+variable "availability_zones" {
+  type = list(string)
+  default = ["us-east-1a", "us-east-1"b]
+}
+
+resource "aws_subnet" "example" {
+  vpc_id = "vpc-123456"
+  cidr_block = "10.0.1.0/24"
+  availability_zone = var.availability_zones[0]
+}
+
+//list type we referenced the variable, we use indexes starting at zero till size - for list type
+
+variable "instance_types" {
+  type = map(string)
+  default = {
+    dev = "t3.micro"
+    prod = "t3.large"
+  }
+}
+
+resource "aws_instance" "example" {
+  ami = "ami-0345891364"
+  instance_type = var.instance_types["prod"]
+  # can also use dot notation instance_type = var.instance_types.prod
+}
+
+//mao type can use square brackets or dot
+
+variable types
+
+string: sequence of characters representing some text
+
+number: numeric value could be integer or float type
+
+bool: boolean value - either true or false
+
+type is important because if type of var is number and someone sets the number of vms to "three" (not 3), terraform
+catches it before any infrastructure changes occur.
+
+maps are unordered
+
+sets are variables that guarantee uniqueness of values
+terraform doesn;t support accessing values of a set using indexes because sets are unordered collections
+note: convert to list to access
+
+variable "pub_subnet_ids" {
+  type = set(string)
+  default = ["subnet-12345", "subnet-67890"]
+}
+
+sets are usefull when we want to track distinct values without worrying about duplication
+
+sets are good for ip-address or domain names
+
+
+setting values for variables
+
+a developer might want to override values from the command line during testing
+CICD pipeline might need to read values from environment variables 
+and production configurations might need to be version controlled in different files
+
+4 ways to set values: defaults (in block of variable), environment variables (in shell environment),
+terraform variable files .tfvars files, and command line flags 
+
+default already sawn before
+we can override defaults
+never set deafults for dsensitive info like secrets and api keys
+defaults always apply except if overriden with another way
+default lowest priority in terraform hierarchy
+default safety net to make sure we always have a value while still allowing us to override it with different value
+
+
+environment variables
+
+env variables to set values
+need to start with TF_VAR_<followed by var name>
+useful when we dont want to commit values to repo
+
+export TF_VAR_enable_logging=true
+export TF_VAR_vm_image="image-x328y5fg"
+
+on windows
+$env:TF_VAR_enable_logging="true"
+
+also good for cicd pipelines because you can set secrestw ithout exposing them in code
+
+env vars is flexible and secure way to manage terraform configs while keeping secrets out of your code base
+
+tfvars files
+
+use a .tfvars file to set variable values
+
+config file specifically for your terraform variable values
+
+terraform automatically looks for and loads these files during execution
+
+set values using a key=value format 
+.tfvars files usually excluded from version control (.gitignore)
+
+key has to match variable name
+
+put comments in .tfvars files for explaining stuff
+
+example .tfvars file:
+#vm-level configuration
+vsphere_network = "10.0.5.0/24"
+vm_image = "image-x2734f"
+
+group like for like variables together and place comments to indicate what they are used for
+
+#app logging configurations
+enable_logging = true
+
+#cloud account configurations
+subscription_id = "ahdb-1234-adsf"
+
+
+common practise to have multiple .tfvars files for different environments with values appropriate to that 
+environment
+
+terraform automatically loads .tfvars files in working directory
+we can also specify different .tfvars files when running terraform commands
+
+dont need to pick them all up, from command line itself can specify the ones we want
+
+command line flags
+
+pass variable values directly from the command line
+
+command line flags use -var="key=value" to set the value for a specific variable
+
+command-line -var values override both default values and values in .tfvars files
+
+useful for quick temporary changes or testing without modifying files
+
+example: 
+
+terraform plan -var="enable_logging=true"
+
+//quick command to enable debugging for testing
+
+also useful for troubleshooting configuration issue because we can quickly test different values
+
+terraform apply -var="region=us-west-2" -var="vm_image=image-x3f83j2sv3"
+
+
+can change region when deploying with terraform apply -var="region=eu-west-1"
+
+for consistent repeatable deployments use .tfvars files or environment variables
+
+order of precedence:
+
+ flexibility for values: understanding the order of precedence ensures the right value is applied
+
+ clear override rules: higher-priority sources ovverride lower-priority defaults, preventing unexpected behavior
+
+ Adaptability across environments: precedence allows you to manage variables for different environments without
+  changing configurations
+
+hierarchy:
+
+-1 command line flags
+-2 *.auto.tfvars files //already know .tfvars, but .auto.tfvars will be discussed with hcp terraform
+-3 *.tfvars files
+-4 env variables
+-5 defaults 
+
+1 highest priority and 5 lowest priority
+
+Output blocks
+
+output blocks allow us to return information to the user running the commands
+
+we can run terraform apply and then use this information as we need we could deploy website as part of our 
+terraform resources, a load balancer, a tls certificate,a nd maybe dns record
+
+we can output dns record directly to the console after apply completed
+
+now we can copy the url and access the website directly in our browser to seee if everything looks good
+
+this makes information created by code more accessible rather than going to the console or looking throught the cli
+for the information that we need
+
+output block
+
+in terraform this block is used to display key information about your infrastructure after a deployment, such 
+as ip addresses, dns names, or resource ids. outputs make it easy tyo retrieve and share important details without
+manually looking them up in cloud provider's console
+
+outputs useful for passing data between modules or automating workflows
+
+ - display critical information: outputs make it easy to retrieve important details like ip addresses, dns names,
+or resource IDs after deployment.
+
+ - enable module integration: outputs pass data between terraform modules, simplifying workflows and making 
+ configs reusable
+
+ - improve workflow efficiency: outputs automate the retrieval of key values, reducing the need for manual 
+ lookup in cloud consoles
+
+
+output "instance_public_ip" {
+  description = "public ip of server"
+  value = aws_instance.web.public_ip
+}
+
+good to use when deploying web server because ip address could change when we redeploy again
+
+output "website_dns" {
+  description = "website dns record"
+  values = aws_elb.web_app.dns_name
+}
+
+dns of load balancer terraform deployed
+
+output "website_url" {
+  value = :https://${aws_alb.web.dns_names}"
+}
+
+friendly dns url we can click and load app through load balancer
+
+output followed by user defined named that we can use to reference outputs later
+
+value is information we want to exactly output	
+
+we can combine resource value in a string we had previouse example append the dns record to the https:// string
+
+outputs appear directly in cli after terraform completes its run
+
+helps us quickly verify deployment and access important information that we need
+
+outputs are stored in the terraform state file and can be retrieved without rerunning the configuration using 
+the terraform output command
+
+outputs containing sensitive values can be marked as sensitive to hide them in the cli
+
+this prevents exposure of sensitive information in logs or on display 
+important feature for managing credentials and private endpoints
+
+all these features make outputs convenient, and increase security and efficient infrastructure management
+
+
+terraform block 
+
+if you successfully finish a teraform configuration for infrastrucutre, then push it to github, a college 
+could maybe later pull the code and try to make changes of their own; what if the college gets error when 
+running your code. This is where configuring terraform comes in handy (avoids situation where it works on my machine
+not on yours)
+
+different terraform version on colleges machine changed and caused the problem. 
+
+exmaple: cloud ops team creates a module to deploy a resources on GCP, and it results in successsful 
+deployment of newly provisioned resources
+
+then cloudops team commit code to github 
+
+data researh team wants to push an update to test a newly released service on GCP because they think it might 
+drastically reduce the time it takes to process data. 
+
+data research team pull down your code fromt he repo, and then are going to add a new resource block and run 
+tjrough the terraform workflow. 
+
+when they eventually run terraform inti, it will download the latest version of the provider that suports new
+service, but other changescould have been made to provider as well. 
+
+the result is the terraform configuration fails 
+
+terraform bock should be used for any terraform project
+
+
+what does it do: sets up global configurations that affect entire terraform workflow 
+
+three main things controlled by terraform block:
+
+ -version of terraform that we need to use
+
+ -declared required providers needed version of those providers that we want to use.
+
+ -configures backend settings, which determine where terraform is going to store state information. 
+
+ensures consistency across teams and environments by enforcing specific versions and configurations
+
+in terraform we can store state file not locally on machine if we want with backend block in terraform block
+
+terrafrom {
+....
+  backend "s3" {
+    bucket = "prd-terraform-east-2"
+    key = "state/terraform.tfstate"
+    region = "us-east-2"
+  }
+}
+
+
