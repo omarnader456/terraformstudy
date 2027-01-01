@@ -1,0 +1,418 @@
+
+
+//check terraform version with
+terraform version
+
+/creating dir structue, we use mkdir -p, where p flag creates missing parent directories and ignores existing
+//directories. If target directory already exists, then it exits cleanly with status code 0 rather than 
+//failing with a File exists error
+
+mkdir -p lab8
+
+//go to neew dire with cd
+
+cd lab8
+
+//check dir with pwd command or PWD env variable 
+echo $PWD
+
+//creat intital config files
+
+touch main.tf variables.tf providers.tf
+
+//configuring providers
+
+terraform {
+  required_version = ">=1.13"
+  required_providers {
+    aws = {
+      source = "hashicorp/aws"
+      version = ~> "6.0"
+    }
+  }
+}
+
+provider "aws" {
+  region = "eu-north-1"
+}
+
+//running fmt commamnd for consistent format
+
+terraform fmt
+
+//initialize working directory 
+
+//initialize working directory to prep environment and download the provider
+
+terraform init
+
+//when fmt command runs any formatted files will show up in the console
+
+//if properly formatted, usbsequent fmt runs don;t print anything to terminal
+
+
+//validate with terraform validate, but initialize first to get provider or else validate will report an error
+
+terraform validate
+
+//if we run terraform init ater changing provider version to one that doesn't exist, not available from 
+//registry repo we referenced, then we init, we will get an error
+
+
+//now make sure in working direcotry with terraform config files
+
+set aws credentials as environment variables 
+
+export AWS_ACCESS_KEY_ID="<idofaccesskey>"
+export AWS_SECRET_ACCESS_KEY="<hash of access key>"
+adding vpc resource configuration 
+
+in main.tf add the following vpc configuration 
+
+resource "aws_vpc" "main" {
+  cidr_block = "10.0.0.0/16"
+  enable_dns_hostnames = true
+  enable_dns_support = true
+
+  tags = {
+    Name = "terraform-course"
+    Environment = "Lab"
+    Managed_By = "Terraform"
+  }
+}
+
+//after fmt and validate just review plan:
+terraform plan
+
+//plan stage authenticates with your aws credentials (STS) using aws security token service. if credentials 
+//are incorrect, plan fails immediately with an authentication error
+
+//state refresh (reading api calls): unless explicit skip with -refresh=false, terraform plan makes read-only
+API calls (like DescribeInstances or GetBucketLocation) to compare real world AWS resources against our 
+state file
+
+data blocks are queried directly against aws api during planning phase so terraform can resolve their values
+
+
+//now terraform apply to apply changes to real world infrstructure; this stepp regenerates a new plan also
+
+terraform apply
+
+//go to vpc in aws console and filter for the vpc with the id created for the vpc resource we provisioned
+//also make sure to give your iam user the correct permissions to provision a vpc
+
+//change cidr block for vpc and see what happens
+
+//now terraform plan
+
+//the reason it is replaced because aws requires creating new vpc, not terraform
+
+//this behavior is pretty much common across the different providers 
+ 
+//check new id and also make sure it is present in aws console in vpc, use filter 
+
+//now update tags on vpc
+
+//change environment tag to learning-terraform (used to be Lab)
+
+//terraform can update this in place without impacting vpc itself so just change no replace
+
+//now apply
+
+//not everything needs to destroy and recreate vpc, somesettings can be changes in place other than the tags
+
+//now destroy resource with 
+terraform destroy -auto-approve //avoids yes prompt
+
+//replace cidr block with variable named vpc_cidr
+//replace environment tag with variable named environemnt
+
+//reference both variables by adding var. prefix first before var name
+
+add variable definitions in variables.tf and make sure to set default values then runn fmt, validate and plan
+
+//create a .tfvars file to store values for the variables 
+
+call .tfvars file like values(any name acceptable for filename).tfvars
+
+touch values.tfvars
+
+add variables and values to the fille like
+
+echo 'vpc_cidr = "10.0.0.0/16"
+environment = "development"'
+
+//we can also use here document
+
+cat <<EOF >> values.tfvars
+vpc_cidr = "10.0.0.0/16"
+environment = "development" 
+EOF
+
+//also can use newline isnide quotes
+
+echo 'vpc_cidr = "10.0.0.0/16"
+enviornment = "development" ' >> values.tfvars
+
+//also can use printf with newline (\n) 
+
+printf 'vpc_cidr = "10.0.0.0/16"\nenvironment = "development"\n' >> values.tfvars
+
+//also format tfvars file with terraform fmt
+
+//pass -var-file="values.tfvars" to plan command because terraform only automatically
+//searches for files named terraform.tfvars or *.auto.tfvars
+
+//set default tags for provider block 
+
+provider "aws" {
+  region = "eu-north-1"
+  default_tags {
+    tags = {
+      Managed_By = "Terraform"
+      Project = "Terraform Training"
+    }
+  }
+}
+ 
+//these default tags will automatically get added to any resource created by this provider
+
+//remove managed_by from main
+
+//create outputs.tf
+
+//otuput blocks
+
+output "vpc_id" {
+  description = "id of created vpc"
+  value = aws_vpc.main.id
+}
+
+output "vpc_arn" {
+  description = "arn of the created vpc"
+  value = aws_vpc.main.arn
+}
+
+output "vpc_cidr" {
+  description = "cidr block of created vpc"
+  value = aws_vpc.main.cidr_block
+}
+
+//new tfvars file caal it testing.tfvars
+
+ //now plan but specify -var-file=testing.tfvars
+
+terraform plan -var-file="testing.tfvars"
+
+//now we destroy the resources to avoid leaving stuff in our cloud accounts
+
+terraform destroy -auto-approve
+
+//create new subnets added with cidr vars added variables.tf file
+
+add:
+
+resource "aws_subnet" "public" {
+  vpc_id = aws_vpc.main.id
+  cidr_block = var.public_subnet_cidr
+  availability_zone = var.availability_zone
+  map_public_ip_on_launch = true
+}
+
+
+//also create a route table in main.tf
+
+resource "aws_route_table" "main" {
+  vpc_id = aws_vpc.main.id
+  tags = {
+    Name = "main-route-table"
+    Environment = var.environment
+  }
+}
+
+//now define association between resources
+
+resource "aws_route_table_association" "public" {
+  subnet_id = aws_subnet.public.id
+  route_table_id = aws_route_table.main.id
+}
+
+resource "aws_route_table_association" "private" {
+  subnet_id = aws_subnet.private.id
+  route_table_id = aws_route_table.main.id
+}
+
+//we made route table association to associate private and public subnets with our route table
+
+//add security group resource
+
+resource "aws_security_group" "example" {
+  name = "example-security-group"
+  description = "Example security group for vpc"
+  vpc_id = aws_vpc.main.id
+  
+  ingress {
+    from_port = 80
+    to_port = 80
+    protocol = tcp
+    cidr_block = ["0.0.0.0/0"]
+  }
+
+  ingress {
+    from_port = 443
+    to_port = 443
+    protocol = tcp
+    cidr_block = ["0,0,0,0/0"]
+  }
+
+
+  egress {
+    from_port = 0
+    to_port = 0
+    protocol = "-1"
+    cidr_block = ["0.0.0.0/0"]
+  }
+  
+  tags = {
+    Name = "example-security-group"
+    Environment = var.environment
+  }
+}
+
+//add following to outputs.tf
+
+output "public_subnet_id" {
+  description = "id of the public subnet"
+  value = aws_subnet.public.id
+}
+
+output "private_subnet_id" {
+  description = "id of the private subnet"
+  value = aws_subnet.private.id 
+}
+
+output "route_table_id" {
+  description = "id of the security group"
+  value = aws_security_group.example.id
+}
+
+output "security_group_id" {
+  description = "id of the security group"
+  value = aws_security_group.example.id
+}
+
+//update variable .tfvars files
+
+put in values.tfvars file:
+
+public_subnet_cidr = "10.0.1.0/24"
+private_subnet_cidr = "10.0.2.0/24"
+availability_zone = eu-north-1a
+
+//btw i got an error because i used protovol = tcp instead of "tcp"
+//need to add quotation amrks so terraform doesnt interrpret it as a reference
+//also  in aws_security_group, i made attribute cidr_block; the correct one is cidr_blocks
+
+//now plan but reference the .tfvars file named values.tfvars with -var-file="<filename>"
+
+//now terraform apply but specify the var file
+
+// i am supprised i did not get any 403 forbidden errors because my access key only had full vpc privileges and
+//full s3 privileges; i guess these privileges were enough for the subnet and route table and
+//route table association, and security group resources
+
+//vps is created before subnet blocks becuase subnet blocks reference vpc so cause an implict dependency to be 
+//created
+
+//also route table association references subnets, so this implicit dependency means that subnets must exist before
+//the association route table block
+
+//also route table referenced in association block, so we need that before route table association also
+
+//now destroy infrastructure with
+terraform destroy -auto-approve
+
+terraform state help
+
+terrafrom state list //shows all resources in state file
+
+terraform state show <resource name resource rreference type name> //shows info about resource in state file
+
+//some data blocks to quickly reference infrastructure
+
+#info about available AZs
+data "aws_availability_zones" "available" {
+  state = "available"
+}
+
+#get the current region
+data "aws_region" "current" {}
+
+#get the current caller identity (aws account)
+data "aws_caller_identity" "current" {}
+
+#create a vpc using data source information
+resource "aws_vpc" "development" {
+  cidr_block = var.vpc_cidr
+  enable_dns_hostnames = true
+  enable_dns_support = true
+
+  tags = {
+    Name = "development-vpc"
+    Environment = "development"
+    Region = data.aws_region.current.region
+    Account = data.aws_caller_identity.current.account_id
+    CreatedBy = "${data.aws_caller_identity.current.account_id}-${data.aws_region.current.region}"
+  }
+}
+
+#create a subnet using Availability zones information
+resource "aws_subnet" "development" {
+  vpc_id = aws_vpc.development.id
+  cidr_block = var.subnet_cidr
+  availability_zone = data.aws_availability_zones.available.names[0]
+ 
+  tags = {
+    Name = "development-subnet"
+    Environment = "development"
+    AZInfo = "$(data.aws_region.current.region)-${data.aws_availability_zones.available.names[0]}"
+  }
+}
+
+//check set aws env vars with
+
+env | grep ^AWS_
+
+//we can mark sensitive outputs with sensitive = true arg to prevent it from being printed to the console
+
+output "account_id" {
+  ..
+  value = data.aws_caller_identity.current.account_id
+  sensitive = true
+}
+
+check state file resources in our working directory
+
+terraform state list
+
+check out specific resource from state file with
+terraform state show <resource reference as name>
+
+terraform outputs hsown with
+
+terraform output
+//these are the outputs that were shown when we ran appply
+
+//if you want to see the sensitive output block, jsut reference it when running terraform output
+
+terraform output account_id
+
+can make output in json format (this will also show sensitive data)
+
+terraform output -json
+
+now clean account with terraform destroy
+
+terraform destroy -auto-approve
+
+
